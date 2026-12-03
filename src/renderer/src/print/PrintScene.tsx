@@ -1,7 +1,9 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { ContactShadows, Environment, Lightformer, OrbitControls, RoundedBox } from '@react-three/drei'
-import { useEffect, useMemo, useRef } from 'react'
+import { ContactShadows, Environment, Lightformer, OrbitControls, useGLTF } from '@react-three/drei'
+import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import printerUrl from '@/assets/3d/printer.glb?url'
+import vialUrl from '@/assets/3d/vial.glb?url'
 
 /** One sheet that comes out of the printer, drawn by the label layout code. */
 export interface SceneLabel {
@@ -29,14 +31,17 @@ interface Props {
   peel?: number
 }
 
-// World units are inches, so the label sheet and the vial share one scale.
-const BOTTLE_RADIUS = 1.02
-const BOTTLE_HEIGHT = 3.7
-const BOTTLE_POS = new THREE.Vector3(2.6, 0, 0.7)
-const PRINTER_POS = new THREE.Vector3(-2.3, 0, -0.4)
-const PRINTER_YAW = 0.42
-const PRINTER = { width: 3.6, depth: 4.2, height: 2.3 }
-const SLOT = new THREE.Vector3(0, 1.02, PRINTER.depth / 2 + 0.01)
+// World units are inches, so the label sheet and the vial share one scale. The printer and the
+// filled vial are the same models as the walkthrough video's Blender scene (video/blender), exported
+// in metres: a desktop label printer at QL-800 proportions and a 16 dram amber vial.
+const METRES = 39.3701
+const BOTTLE_RADIUS = 0.693
+const LABEL_CENTRE = 1.3
+const BOTTLE_POS = new THREE.Vector3(2.5, 0, 1.2)
+const PRINTER_POS = new THREE.Vector3(-2.7, 0, -1.9)
+const PRINTER_YAW = 0.36
+/** The exit slot inside the output mouth, in printer space (front faces +z). */
+const SLOT = new THREE.Vector3(0, 0.058 * METRES, 0.1065 * METRES - 0.25)
 
 // Seconds per step, per label.
 const FEED = 2.4
@@ -51,7 +56,7 @@ const clamp01 = (t: number): number => Math.min(1, Math.max(0, t))
 
 /** Every panel goes on the front of the vial at the same height; panel 1 laminates over panel 2. */
 function placement(label: SceneLabel): { height: number; radius: number } {
-  return { height: BOTTLE_HEIGHT * 0.43, radius: BOTTLE_RADIUS + 0.012 + label.layer * 0.012 }
+  return { height: LABEL_CENTRE, radius: BOTTLE_RADIUS + 0.012 + label.layer * 0.012 }
 }
 
 function useLabelTexture(label: SceneLabel): THREE.Texture {
@@ -116,13 +121,13 @@ function bend(geometry: THREE.PlaneGeometry, flat: Float32Array, amount: number,
 
 const printerMatrix = new THREE.Matrix4().compose(PRINTER_POS, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, PRINTER_YAW, 0)), new THREE.Vector3(1, 1, 1))
 
-/** The label lying on the printer's exit tray, `feed` of the way out of the slot. */
+/** The label leaving the exit slot face up, long side across the slot, `feed` of the way out. */
 function feedMatrix(label: SceneLabel, feed: number): THREE.Matrix4 {
-  // Long edge along the feed direction (+z), printed face up.
-  const basis = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0))
-  const droop = Math.max(0, feed - 0.55) * 0.18
-  basis.multiply(new THREE.Matrix4().makeRotationY(-droop))
-  basis.setPosition(SLOT.x, SLOT.y + 0.004, SLOT.z + feed * label.widthIn - label.widthIn / 2)
+  // Label x across the slot, its top edge back toward the printer, printed face up.
+  const basis = new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0))
+  const droop = Math.max(0, feed - 0.5) * 0.22
+  basis.multiply(new THREE.Matrix4().makeRotationX(droop))
+  basis.setPosition(SLOT.x, SLOT.y, SLOT.z + feed * label.heightIn - label.heightIn / 2)
   return printerMatrix.clone().multiply(basis)
 }
 
@@ -212,129 +217,89 @@ function LabelSheet({ label, index, clock, count, peel }: { label: SceneLabel; i
   )
 }
 
+/** Clones a loaded model so each mount owns its materials (the LED is animated). */
+function useModel(url: string): THREE.Group {
+  const { scene } = useGLTF(url, false, false)  // uncompressed GLBs: no Draco/meshopt decoders (WASM is blocked by the CSP)
+  return useMemo(() => {
+    const copy = scene.clone(true)
+    copy.traverse((o) => {
+      const mesh = o as THREE.Mesh
+      if (!mesh.isMesh) return
+      mesh.material = (mesh.material as THREE.Material).clone()
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+    })
+    return copy
+  }, [scene])
+}
+
 function Printer({ clock, count }: { clock: React.RefObject<number>; count: number }) {
   const body = useRef<THREE.Group>(null)
-  const led = useRef<THREE.MeshStandardMaterial>(null)
+  const model = useModel(printerUrl)
+  const led = useMemo(() => {
+    let found: THREE.MeshStandardMaterial | null = null
+    model.traverse((o) => {
+      if (o.name.startsWith('status_led') && (o as THREE.Mesh).isMesh) found = (o as THREE.Mesh).material as THREE.MeshStandardMaterial
+    })
+    return found as THREE.MeshStandardMaterial | null
+  }, [model])
   useFrame(() => {
     const t = clock.current ?? 0
     const local = t % PER_LABEL
     const printing = t < count * PER_LABEL && local > 0 && local < FEED
     if (body.current) body.current.position.y = printing ? Math.sin(t * 90) * 0.004 : 0
-    if (led.current) {
-      led.current.emissive.set(printing ? '#3ddc84' : t >= count * PER_LABEL - TURN ? '#3ddc84' : '#f5a623')
-      led.current.emissiveIntensity = printing ? 1.6 + Math.sin(t * 18) * 0.8 : 1.2
+    if (led) {
+      led.emissive.set(printing || t >= count * PER_LABEL - TURN ? '#3ddc84' : '#f5a623')
+      led.emissiveIntensity = printing ? 2 + Math.sin(t * 18) * 1 : 1.5
     }
   })
-  const { width, depth, height } = PRINTER
   return (
     <group position={PRINTER_POS} rotation={[0, PRINTER_YAW, 0]}>
-      <group ref={body}>
-        {/* Base */}
-        <RoundedBox args={[width, height * 0.42, depth]} radius={0.18} smoothness={5} position={[0, height * 0.21, 0]} castShadow receiveShadow>
-          <meshStandardMaterial color="#d8dce1" roughness={0.45} />
-        </RoundedBox>
-        {/* Clamshell lid */}
-        <RoundedBox args={[width * 0.98, height * 0.62, depth * 0.94]} radius={0.32} smoothness={6} position={[0, height * 0.62, -depth * 0.02]} castShadow>
-          <meshStandardMaterial color="#2a2f37" roughness={0.32} metalness={0.1} />
-        </RoundedBox>
-        {/* Smoked window over the roll */}
-        <mesh position={[0, height * 0.935, -depth * 0.12]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[width * 0.6, depth * 0.42]} />
-          <meshPhysicalMaterial color="#5b6573" roughness={0.1} transmission={0.4} transparent opacity={0.7} />
-        </mesh>
-        {/* Label roll seen through the window */}
-        <mesh position={[0, height * 0.72, -depth * 0.12]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.52, 0.52, width * 0.5, 48]} />
-          <meshStandardMaterial color="#f4f1ea" roughness={0.7} />
-        </mesh>
-        {/* Exit slot and tear bar */}
-        <mesh position={[SLOT.x, SLOT.y - 0.02, depth / 2 - 0.02]}>
-          <boxGeometry args={[width * 0.72, 0.09, 0.08]} />
-          <meshStandardMaterial color="#0d0f12" roughness={0.9} />
-        </mesh>
-        <mesh position={[SLOT.x, SLOT.y + 0.06, depth / 2 + 0.01]}>
-          <boxGeometry args={[width * 0.74, 0.035, 0.04]} />
-          <meshStandardMaterial color="#9aa3ad" metalness={0.8} roughness={0.25} />
-        </mesh>
-        {/* Exit tray */}
-        <mesh position={[SLOT.x, SLOT.y - 0.06, depth / 2 + 0.18]} receiveShadow>
-          <boxGeometry args={[width * 0.7, 0.04, 0.4]} />
-          <meshStandardMaterial color="#c3c8ce" roughness={0.5} />
-        </mesh>
-        {/* Status LED and feed button */}
-        <mesh position={[width * 0.36, height * 0.62, depth / 2 - 0.08]}>
-          <sphereGeometry args={[0.06, 24, 16]} />
-          <meshStandardMaterial ref={led} color="#1b1f24" emissive="#f5a623" emissiveIntensity={1.2} />
-        </mesh>
-        <RoundedBox args={[0.42, 0.16, 0.12]} radius={0.05} position={[width * 0.36, height * 0.42, depth / 2 - 0.01]}>
-          <meshStandardMaterial color="#3a414b" roughness={0.4} />
-        </RoundedBox>
+      <group ref={body} scale={METRES}>
+        <primitive object={model} />
       </group>
     </group>
   )
 }
 
-/** Amber vial with a white child-resistant cap, turned by the timeline. */
+/** The filled amber vial with its child-resistant cap, turned by the timeline. */
 function Vial({ clock, count }: { clock: React.RefObject<number>; count: number }) {
   const group = useRef<THREE.Group>(null)
-  const bodyGeometry = useMemo(() => {
-    const r = BOTTLE_RADIUS
-    const h = BOTTLE_HEIGHT
-    const profile = [
-      [0, 0],
-      [r - 0.12, 0],
-      [r - 0.02, 0.05],
-      [r, 0.16],
-      [r, h - 0.32],
-      [r - 0.05, h - 0.2],
-      [r - 0.12, h - 0.16],
-      [r - 0.12, h],
-      [r - 0.16, h],
-      [r - 0.16, 0.08],
-      [0, 0.08],
-    ].map(([x, y]) => new THREE.Vector2(x, y))
-    return new THREE.LatheGeometry(profile, 96)
-  }, [])
-  const capGeometry = useMemo(() => {
-    const r = BOTTLE_RADIUS + 0.04
-    const profile = [
-      [0, 0.62],
-      [r - 0.1, 0.62],
-      [r, 0.56],
-      [r, 0.02],
-      [r - 0.04, 0],
-      [r - 0.08, 0],
-      [r - 0.08, 0.5],
-      [0, 0.5],
-    ].map(([x, y]) => new THREE.Vector2(x, y))
-    return new THREE.LatheGeometry(profile, 96)
-  }, [])
+  const model = useModel(vialUrl)
+  useMemo(() => {
+    model.traverse((o) => {
+      const mesh = o as THREE.Mesh
+      if (!mesh.isMesh || !(mesh.material as THREE.Material).name.startsWith('amber')) return
+      // Translucent amber plastic: real-time stand-in for the Blender volume shader.
+      mesh.material = new THREE.MeshPhysicalMaterial({
+        name: 'amber',
+        color: '#f4a04a',
+        roughness: 0.24,
+        transmission: 1,
+        // thickness is in model space (metres) and scales with the mesh: ~2 mm of plastic
+        thickness: 0.002,
+        ior: 1.5,
+        attenuationColor: new THREE.Color('#e0801f'),
+        attenuationDistance: 1.6,
+        side: THREE.DoubleSide,
+      })
+      mesh.castShadow = true
+    })
+  }, [model])
   useFrame(() => {
     if (group.current) group.current.rotation.y = bottleTurn(clock.current ?? 0, count)
   })
   return (
     <group ref={group} position={BOTTLE_POS}>
-      <mesh geometry={bodyGeometry} castShadow>
-        <meshPhysicalMaterial color="#b4621b" roughness={0.12} transmission={0.55} thickness={0.25} ior={1.5} attenuationColor="#7a3a0c" attenuationDistance={0.9} side={THREE.DoubleSide} />
-      </mesh>
-      <group position={[0, BOTTLE_HEIGHT - 0.42, 0]}>
-        <mesh geometry={capGeometry} castShadow>
-          <meshStandardMaterial color="#f6f6f2" roughness={0.42} side={THREE.DoubleSide} />
-        </mesh>
-        {Array.from({ length: 48 }, (_, i) => {
-          const a = (i / 48) * Math.PI * 2
-          const r = BOTTLE_RADIUS + 0.045
-          return (
-            <mesh key={i} position={[Math.sin(a) * r, 0.3, Math.cos(a) * r]} rotation={[0, a, 0]}>
-              <boxGeometry args={[0.025, 0.46, 0.02]} />
-              <meshStandardMaterial color="#e9e9e4" roughness={0.5} />
-            </mesh>
-          )
-        })}
+      <group scale={METRES}>
+        <primitive object={model} />
       </group>
     </group>
   )
 }
+
+useGLTF.preload(printerUrl, false, false)
+useGLTF.preload(vialUrl, false, false)
 
 function Timeline({ clock, runKey, count, paused, onPhase, onDone }: { clock: React.RefObject<number>; runKey: number; count: number; paused: boolean; onPhase?: Props['onPhase']; onDone?: () => void }) {
   const last = useRef<string>('')
@@ -364,7 +329,7 @@ function Timeline({ clock, runKey, count, paused, onPhase, onDone }: { clock: Re
   return null
 }
 
-const TARGET = new THREE.Vector3(0.2, 1.3, 0)
+const TARGET = new THREE.Vector3(0, 2.1, 0)
 /** The view direction: up and in front of the scene. */
 const VIEW_DIR = new THREE.Vector3(0, 4.9, 14.2).normalize()
 
@@ -375,8 +340,8 @@ function CameraRig() {
     const persp = camera as THREE.PerspectiveCamera
     const vHalf = THREE.MathUtils.degToRad(persp.fov / 2)
     const hHalf = Math.atan(Math.tan(vHalf) * (size.width / Math.max(1, size.height)))
-    // The printer and vial span about 5.6 either side of the target and 4 above and below it.
-    const distance = Math.max(14, 4 / Math.tan(vHalf), 5.6 / Math.tan(hHalf))
+    // The printer and vial span about 9 either side of the target and 6 above and below it.
+    const distance = Math.max(22, 6 / Math.tan(vHalf), 9 / Math.tan(hHalf))
     camera.position.copy(TARGET).addScaledVector(VIEW_DIR, distance)
     camera.lookAt(TARGET)
   }, [camera, size.width, size.height])
@@ -398,7 +363,7 @@ export default function PrintScene({ labels, runKey, onPhase, onDone, paused = f
   const peel = useRef(0)
   return (
     <Canvas shadows={{ type: THREE.PCFShadowMap }} dpr={[1, 2]} camera={{ position: [0.2, 6.2, 14.2], fov: 34 }} gl={{ antialias: true, preserveDrawingBuffer: true }}>
-      <color attach="background" args={['#e9e9e9']} />
+      <color attach="background" args={['#e6e7e8']} />
       <CameraRig />
       <ambientLight intensity={0.35} />
       <directionalLight position={[4, 9, 6]} intensity={1.6} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004}>
@@ -411,17 +376,19 @@ export default function PrintScene({ labels, runKey, onPhase, onDone, paused = f
       </Environment>
       <PeelDriver target={peelTarget} peel={peel} />
       <Timeline clock={clock} runKey={runKey} count={labels.length} paused={paused} onPhase={onPhase} onDone={onDone} />
-      <Printer clock={clock} count={labels.length} />
-      <Vial clock={clock} count={labels.length} />
+      <Suspense fallback={null}>
+        <Printer clock={clock} count={labels.length} />
+        <Vial clock={clock} count={labels.length} />
+      </Suspense>
       {labels.map((label, i) => (
         <LabelSheet key={`${runKey}:${label.id}`} label={label} index={i} clock={clock} count={labels.length} peel={peel} />
       ))}
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[60, 60]} />
-        <meshStandardMaterial color="#dedede" roughness={0.9} />
+        <meshStandardMaterial color="#d9d9d6" roughness={0.6} />
       </mesh>
       <ContactShadows position={[0, 0.002, 0]} opacity={0.35} scale={18} blur={2.4} far={4} />
-      <OrbitControls target={[0.2, 1.3, 0]} enablePan={false} minDistance={5} maxDistance={30} maxPolarAngle={Math.PI / 2.1} />
+      <OrbitControls target={[0, 2.1, 0]} enablePan={false} minDistance={6} maxDistance={40} maxPolarAngle={Math.PI / 2.1} />
     </Canvas>
   )
 }
