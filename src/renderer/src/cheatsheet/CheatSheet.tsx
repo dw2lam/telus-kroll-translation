@@ -34,6 +34,8 @@ function exampleFor(kind: Outcome): { language: LanguageCode; sig: string } | nu
   if (kind === 'exact') return { language: DEMO_LANGUAGE, sig: 'DAILY' }
   if (kind === 'notYetTranslatable') return { language: 'fa', sig: 'DAILY' }
   if (kind === 'paused') return null
+  // Seeded: the pharmacy matched this one by hand five days ago.
+  if (kind === 'remembered') return { language: DEMO_LANGUAGE, sig: '1 CAP QHS PRN DIZZINESS' }
   const sig = FREE_TEXT.find((s) => provider.translate(s, demoLanguage).kind === kind)
   return sig ? { language: DEMO_LANGUAGE, sig } : null
 }
@@ -198,7 +200,7 @@ export function CheatSheet({ onLoad, onClose, onSavePdf, standalone }: Props) {
     <>
       <section id="cs-outcomes" className="cs-card">
         <h2>What can happen</h2>
-        <p className="cs-lead">The Translated Sig pop-up has seven states. Click an example to reach it.</p>
+        <p className="cs-lead">The Translated Sig pop-up has seven states, and a sig matched before skips it. Click an example to reach it.</p>
         <table className="cs-table">
           <thead>
             <tr><th>State</th><th>What it means</th><th>Try it</th></tr>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { languageByCode } from '@/data/languages'
 import type { PrintJob } from '@/flow/state'
-import { Panel1, Panel2, Stickers } from '@/labels/LabelPanels'
+import { Panel1, Panel2 } from '@/labels/LabelPanels'
 import { PX_PER_INCH, vialById } from '@/labels/vials'
 import { saveLabelPdf } from '@/labels/savePdf'
 import PrintScene, { type PrintPhase, type SceneLabel } from './PrintScene'
@@ -122,10 +122,6 @@ export function PrintView({ job, onBack, onNewRx, onReport }: { job: PrintJob; o
               <div className="print-panel-frame"><Panel2 job={job} /></div>
             </figure>
           )}
-          <figure>
-            <figcaption>Warning stickers — on the vial, beside or below the label, never on it</figcaption>
-            <div className="print-panel-frame is-stickers"><Stickers /></div>
-          </figure>
         </div>
         <footer className="print-foot">
           {saved && <p className="print-saved">Saved to {saved}</p>}

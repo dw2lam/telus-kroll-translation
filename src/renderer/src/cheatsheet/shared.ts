@@ -8,7 +8,7 @@ export const DEMO_LANGUAGE: LanguageCode = 'zh-Hans'
 /** Launch languages, in the order the sheet shows them. */
 export const LAUNCH: LanguageCode[] = ['zh-Hans', 'hi']
 
-export type Outcome = TranslationResult['kind'] | 'paused'
+export type Outcome = TranslationResult['kind'] | 'paused' | 'remembered'
 export type Tone = 'ok' | 'near' | 'guide' | 'stop'
 
 /** Each Translated Sig pop-up, in the order a pharmacist can meet them. */
@@ -19,6 +19,7 @@ export const OUTCOMES: { kind: Outcome; label: string; frame: string; tone: Tone
   { kind: 'noVerified', label: 'Phrasing guide', frame: 'B9', tone: 'guide', meaning: 'Codes that do translate, to reword the sig.', via: 'Top 5 → None of these' },
   { kind: 'cannotTranslate', label: 'Can’t translate', frame: 'B10', tone: 'stop', meaning: 'Nothing verified fits. English label, and a translation request is logged.' },
   { kind: 'notYetTranslatable', label: 'Not yet translatable', frame: 'B4t', tone: 'stop', meaning: 'The patient’s language has no verified sentences yet.' },
+  { kind: 'remembered', label: 'Matched before', frame: 'Fill Rx', tone: 'ok', meaning: 'Free text this pharmacy matched and printed before. No pop-up: the standard English shows on Fill Rx, and F12 prints.' },
   { kind: 'paused', label: 'Paused', frame: 'E6', tone: 'stop', meaning: 'TELUS paused the sentence after its translators confirmed a report. English until the fix ships.', via: 'Simulate → TELUS confirms another pharmacy’s report, then 1C PO BID' },
 ]
 

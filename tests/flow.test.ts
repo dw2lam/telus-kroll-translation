@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { directionsPhraseId } from '@/data/audit'
 import { stateAt, tourById } from '@/demo/tours'
 import { detailsOf, initialState, krollSigText, reducer, type FlowState } from '@/flow/state'
 
@@ -138,5 +139,60 @@ describe('hi-fi B3: liability record and translation requests', () => {
   it('replays a walkthrough step exactly: the pharmacy log is the walkthrough’s, not free play’s', () => {
     const logged = run({ ...initialState, screen: 'fill', language: 'pa' }, { type: 'submitSig' }, { type: 'print', englishOnly: true, view: 'inline' })
     expect(run(logged, { type: 'load', state: initialState }).requests).toHaveLength(3)
+  })
+})
+
+describe('remembered matches', () => {
+  const fill: FlowState = { ...initialState, screen: 'fill', language: 'zh-Hans' }
+  const closest = (s: FlowState) => {
+    if (s.dialog?.kind !== 'closest') throw new Error(`expected closest, got ${s.dialog?.kind}`)
+    return s.dialog.candidate
+  }
+
+  it('learns a closest match once it prints, and skips the pop-up next time (any case or spacing)', () => {
+    let s = run({ ...fill, sigInput: '1 CAP DAILY FOR ANEMIA' }, { type: 'submitSig' })
+    s = run(s, { type: 'confirm', candidate: closest(s) }, { type: 'print', englishOnly: false, view: 'inline' })
+    const first = s.audit[s.audit.length - 1]
+    expect(first.match).toBe('closest-confirmed')
+    expect(s.learned['1 CAP DAILY FOR ANEMIA']?.trace).toBe(first.trace)
+
+    const again = run({ ...s, preview: null, job: null, sigInput: '  1 cap  daily for anemia ' }, { type: 'submitSig' })
+    expect(again.dialog).toBeNull()
+    expect(again.confirmed?.match).toBe('remembered')
+    expect(again.confirmed?.text).toBe(s.job?.translation?.text)
+    expect(again.audit).toHaveLength(s.audit.length) // nothing printed yet
+
+    const printed = run(again, { type: 'print', englishOnly: false, view: 'inline' })
+    const entry = printed.audit[printed.audit.length - 1]
+    expect(entry.match).toBe('remembered')
+    expect(entry.rememberedFrom).toBe(first.trace)
+    expect(printed.job?.record?.kind === 'translated' && printed.job.record.confirmedBy).toContain(first.trace)
+  })
+
+  it('learns nothing when the pharmacist backs out, and never stores exact matches', () => {
+    let s = run({ ...fill, sigInput: '1 CAP DAILY FOR ANEMIA' }, { type: 'submitSig' })
+    s = run(s, { type: 'confirm', candidate: closest(s) }, { type: 'go', screen: 'patient' })
+    expect(s.learned['1 CAP DAILY FOR ANEMIA']).toBeUndefined()
+    const viaExact = run({ ...fill, sigInput: '1C PO BID' }, { type: 'submitSig' })
+    if (viaExact.dialog?.kind !== 'exact') throw new Error('expected exact')
+    const done = run(viaExact, { type: 'confirm', candidate: viaExact.dialog.candidate }, { type: 'print', englishOnly: false, view: 'inline' })
+    expect(Object.keys(done.learned)).toEqual(Object.keys(initialState.learned))
+  })
+
+  it('reuses the seeded match from a fresh start, and "Not this one?" brings the pop-up back', () => {
+    const s = run({ ...fill, sigInput: '1 CAP QHS PRN DIZZINESS' }, { type: 'submitSig' })
+    expect(s.dialog).toBeNull()
+    expect(s.confirmed?.sig.code).toBe('QHS PRN')
+    expect(s.audit.some((e) => e.trace === s.confirmed?.learned?.trace && e.match === 'closest-confirmed')).toBe(true)
+    const forgot = run(s, { type: 'forgetMatch' })
+    expect(forgot.confirmed).toBeNull()
+    expect(forgot.dialog?.kind).toBe('closest')
+    expect(forgot.learned['1 CAP QHS PRN DIZZINESS']).toBeUndefined()
+  })
+
+  it('a paused sentence still stops a remembered match', () => {
+    const s = run({ ...fill, sigInput: '1 CAP QHS PRN DIZZINESS', paused: [directionsPhraseId('QHS PRN', 'zh-Hans')] }, { type: 'submitSig' })
+    expect(s.dialog?.kind).toBe('paused')
+    expect(s.confirmed).toBeNull()
   })
 })

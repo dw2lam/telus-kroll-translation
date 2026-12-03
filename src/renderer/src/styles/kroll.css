@@ -101,7 +101,6 @@
 .k-confirm { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: #eaf7ee; border: 1px solid #a9d8b6; font-size: 10px; color: #14532d; }
 .k-confirm b { font-size: 11px; }
 .k-confirm-check { width: 16px; height: 16px; flex-shrink: 0; display: grid; place-items: center; border-radius: 8px; background: var(--accent-ok); color: #fff; font-size: 10px; font-weight: 700; }
-.k-preview-stickers { zoom: 0.62; width: 924px; }
 .k-hint { font-size: 9px; color: var(--text-muted); }
 
 /* Hi-fi B3: source row, responsibility note, request box, translation record, requests list. */
@@ -221,3 +220,9 @@
 .k-callout { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border: 1px solid var(--border-field); background: #f4fbf6; font-size: 10px; }
 .k-callout.is-warning { background: #fff4f4; border-color: #e3b4b4; }
 .k-dbtn:disabled { opacity: 0.45; cursor: default; filter: none; }
+
+/* A sig matched on an earlier fill: shown on Fill Rx instead of the pop-up. */
+.k-remembered { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; padding: 4px 6px; background: var(--surface-field); border: 1px solid var(--border-field); border-left: 2px solid var(--accent-ok); font-size: 10px; }
+.k-remembered-head { display: flex; align-items: center; gap: 6px; font-size: 8px; color: var(--text-muted); }
+.k-remembered .k-hint { line-height: 1.35; }
+.k-linkbtn { padding: 0; border: 0; background: none; font: inherit; color: var(--accent-select); text-decoration: underline; cursor: pointer; }

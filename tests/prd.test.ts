@@ -21,7 +21,8 @@ describe('PRD 2: audit log', () => {
     expect(entry.trace).toMatch(/^[2-9A-Z]{3}-[2-9A-Z]{3}$/)
     expect(entry.trace).not.toContain('1000051')
     // Figma C3: warnings are English stickers, so the label translates only the directions and its headings.
-    expect(entry.lines.map((l) => l.key)).toEqual(['directions', 'chrome'])
+    expect(entry.lines.map((l) => l.key)).toEqual(['directions', 'warning-1', 'warning-2', 'warning-3', 'warning-4', 'warning-5', 'chrome'])
+    expect(entry.lines[1].phraseId).toBe('ZH-WARN-01-001')
     expect(entry.lines[0].phraseId).toBe('ZH-BID-001')
     expect(entry.fill).toBe(3)
     const receipt = s.receipts.at(-1)!
@@ -145,15 +146,18 @@ describe('PRD 1: reporting', () => {
   })
 })
 
-describe('Figma C3 labels: vial sizes', () => {
+describe('Figma C3 revision final: one label, scaled per vial', () => {
   it('suggests a vial from the quantity and form, and the pharmacist can pick another', async () => {
     const { suggestVial, vialById } = await import('@/labels/vials')
     expect(suggestVial('30', 'capsule')).toBe('16')
     expect(suggestVial('30', 'tablet')).toBe('13')
     expect(suggestVial('90', 'capsule')).toBe('40')
     expect(suggestVial('', 'capsule')).toBe('16')
-    expect(vialById('20')).toMatchObject({ width: 504, height: 288, pointer: true })
-    expect(vialById('6')).toMatchObject({ width: 288, height: 180, pointer: false })
+    const { inchesOf, scaleOf } = await import('@/labels/vials')
+    expect(vialById('16')).toMatchObject({ width: 432 })
+    expect(scaleOf(vialById('16'))).toBe(1)
+    expect(inchesOf(vialById('16'))).toBe('3″ × 1.32″')
+    expect(scaleOf(vialById('6'))).toBeCloseTo(2 / 3)
     const s = printBid()
     expect(s.job?.vial).toBe('16')
     const picked = run(fill, { type: 'setVial', vial: '30' }, { type: 'setSig', sig: '1C PO BID' }, { type: 'previewLabels' })
@@ -161,10 +165,12 @@ describe('Figma C3 labels: vial sizes', () => {
     expect(run(picked, { type: 'setVial', vial: '6' }).job?.vial).toBe('6')
   })
 
-  it('lists the front "turn to the back" line as a heading only on labels with room for it', async () => {
+  it('lists each numbered warning as its own line, translated where the team has wording', async () => {
     const { labelLines } = await import('@/data/audit')
-    const base = { language: 'zh-Hans' as const, sigCode: 'BID', text: '每日两次', gloss: 'TAKE 1 CAPSULE BY MOUTH TWICE DAILY' }
-    expect(labelLines({ ...base, pointer: true })[1].text).toContain('请翻至背面')
-    expect(labelLines({ ...base, pointer: false })[1].text).not.toContain('请翻至背面')
+    const base = { sigCode: 'BID', text: '每日两次', gloss: 'TAKE 1 CAPSULE BY MOUTH TWICE DAILY' }
+    const zh = labelLines({ ...base, language: 'zh-Hans' })
+    expect(zh.filter((l) => l.kind === 'warning')).toHaveLength(5)
+    expect(zh.find((l) => l.key === 'warning-3')).toMatchObject({ text: '本药可能使尿液或粪便变色。', english: 'May cause discoloration of the urine or feces.' })
+    expect(zh.at(-1)).toMatchObject({ key: 'chrome', text: '用药说明 · 撕开' })
   })
 })

@@ -1,13 +1,14 @@
 // PRD 2: the audit log, trace codes, print receipts and fingerprints, and PRD 1's report
 // severity. Pure functions only; the flow reducer owns the state.
+import { RX, RX_WARNINGS } from './demo'
 import { languageByCode } from './languages'
 import type { LanguageCode } from './types'
 
 /** One line of the translated under-panel, as the line picker and the audit log see it. */
 export interface LabelLine {
-  /** Stable within a print: `directions` or `chrome`. Warnings are English stickers (Figma C3), not label lines. */
+  /** Stable within a print: `directions`, `warning-1` … `warning-5`, `chrome`. */
   key: string
-  kind: 'directions' | 'chrome'
+  kind: 'directions' | 'warning' | 'chrome'
   /** The standard English phrase, which is what the pharmacist reads in the line picker. */
   english: string
   /** What printed in the patient's language. */
@@ -25,22 +26,30 @@ export function libraryPrefix(language: LanguageCode): string {
 export const directionsPhraseId = (code: string, language: LanguageCode): string => `${libraryPrefix(language)}-${code.trim().replace(/\s+/g, '-')}-001`
 
 /**
- * Every translated line on a C3 label, in print order: the directions, then the headings
- * (the front's "turn to the back" line on labels with room for it, the under-panel header,
- * the expiry word and the peel tab). Names, drug, numbers and dates stay in English.
+ * Every translated line on the label (Figma "C3 - Revision Final"), in print order: the
+ * directions, the numbered warnings on the under-panel, then the headings (the under-panel
+ * header and the peel tab). Names, drug, numbers and dates stay in English, on the front.
  */
-export function labelLines(input: { language: LanguageCode; sigCode: string; text: string; gloss: string; pointer?: boolean }): LabelLine[] {
+export function labelLines(input: { language: LanguageCode; sigCode: string; text: string; gloss: string }): LabelLine[] {
   const { language } = input
+  const prefix = libraryPrefix(language)
   const strings = languageByCode(language).label!
-  const headings = [...(input.pointer === false ? [] : [strings.pointer]), strings.header, strings.expiry, strings.peel]
+  const warnings = RX_WARNINGS[language] ?? []
   return [
     { key: 'directions', kind: 'directions', english: input.gloss, text: input.text, phraseId: directionsPhraseId(input.sigCode, language) },
+    ...warnings.map((text, i) => ({
+      key: `warning-${i + 1}`,
+      kind: 'warning' as const,
+      english: RX.warnings[i] ?? '',
+      text,
+      phraseId: `${prefix}-WARN-${String(i + 1).padStart(2, '0')}-001`,
+    })),
     {
       key: 'chrome',
       kind: 'chrome',
-      english: `Headings and peel tab: ${input.pointer === false ? '' : '“Turn to the back for instructions”, '}“Instructions”, “Expiry”, “Peel”`,
-      text: headings.join(' · '),
-      phraseId: `${libraryPrefix(language)}-CHROME-001`,
+      english: 'Heading and peel tab: “Instructions”, “Peel”',
+      text: [strings.header, strings.peel].join(' · '),
+      phraseId: `${prefix}-CHROME-001`,
     },
   ]
 }
@@ -49,7 +58,8 @@ export function labelLines(input: { language: LanguageCode; sigCode: string; tex
 export const scriptOf = (language: LanguageCode): string =>
   ({ 'zh-Hans': 'Hans', 'zh-Hant': 'Hant', hi: 'Deva', ar: 'Arab', pa: 'Guru', ur: 'Arab', fa: 'Arab' })[language as string] ?? 'Latn'
 
-export type MatchType = 'exact' | 'closest-confirmed' | 'selected-confirmed'
+/** `remembered`: a free-text sig matched and printed on an earlier fill, reused without the pop-up. */
+export type MatchType = 'exact' | 'closest-confirmed' | 'selected-confirmed' | 'remembered'
 
 /** One translated print, as the pharmacy's Kroll keeps it (PRD 2). Never edited: corrections are new entries. */
 export interface AuditEntry {
@@ -73,6 +83,8 @@ export interface AuditEntry {
   reports: string[]
   /** The entry this one corrects (a corrected or English-only reprint). */
   corrects?: string
+  /** For a remembered match: the earlier print where the pharmacist confirmed it. */
+  rememberedFrom?: string
   /** Patient on the label, for this pharmacy's eyes only (callback lists). Never in a receipt. */
   patient: string
   fingerprint: string

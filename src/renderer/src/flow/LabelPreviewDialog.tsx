@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { languageByCode } from '@/data/languages'
-import { Panel1, Panel2, Stickers } from '@/labels/LabelPanels'
-import { vialById } from '@/labels/vials'
+import { Panel1, Panel2 } from '@/labels/LabelPanels'
+import { inchesOf, vialById } from '@/labels/vials'
 import { saveLabelPdf } from '@/labels/savePdf'
 import { DButton, Dialog as KDialog, PrintIcon } from '@/kroll/primitives'
 import type { PrintJob } from './state'
@@ -77,7 +77,7 @@ export function LabelPreviewDialog({ job, reason, untranslated, show3d, onShow3d
               : 'English label only.'}
         </span>
       )}
-      <span className="k-hint">{`${vial.name} vial · label ${vial.inches}. Warnings go on stickers, not the label.`}</span>
+      <span className="k-hint">{`${vial.name} vial · label ${inchesOf(vial)}. Warnings print on the label: English on the front${job.translation ? `, ${language?.name} underneath` : ''}.`}</span>
       {printed && <TranslationRecord record={job.record} variant="kroll" />}
       <div className="k-preview-panels">
         <figure>
@@ -90,10 +90,6 @@ export function LabelPreviewDialog({ job, reason, untranslated, show3d, onShow3d
             <div className="k-preview-frame"><Panel2 job={job} /></div>
           </figure>
         )}
-        <figure>
-          <figcaption>Warning stickers — on the vial, never on the label</figcaption>
-          <div className="k-preview-stickers"><Stickers /></div>
-        </figure>
       </div>
     </KDialog>
   )

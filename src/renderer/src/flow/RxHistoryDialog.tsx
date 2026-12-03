@@ -57,6 +57,7 @@ export function RxHistoryDialog({ state, dispatch }: { state: FlowState; dispatc
           <Pair k="Language" v={`${languageByCode(selected.language).name} (${selected.script})`} />
           <Pair k="Library" v={selected.libraryVersion} />
           {selected.corrects && <Pair k="Corrects" v={selected.corrects} />}
+          {selected.rememberedFrom && <Pair k="Matched on" v={selected.rememberedFrom} />}
           <Pair k="Reports" v={reportsFor(state, selected.trace).join(', ') || 'None'} />
         </div>
         {selected.lines.length > 0 && (

@@ -45,6 +45,20 @@ try {
   assert.doesNotMatch((await page.getAttribute('.magnify', 'style')) ?? '', /scale/)
   console.log('✓ scaling and magnifier')
 
+  // A free-text sig matched on an earlier fill: no pop-up, the standard English on screen, F12 prints.
+  await scenario('remembered')
+  if (await page.locator('[data-testid=screen-patient]').count()) await page.click('[data-testid=btn-patient-ok]')
+  await page.press('[data-testid=sig-input]', 'Enter')
+  await page.waitForSelector('[data-testid=remembered-match]')
+  assert.equal(await page.locator('[role=dialog]').count(), 0)
+  assert.match(await text('[data-testid=remembered-english]'), /at bedtime as needed/)
+  await page.waitForTimeout(1800)
+  assert.equal(await page.locator('[data-testid=print-status]').count(), 0, 'a remembered match must not print by itself')
+  await page.click('[data-testid=btn-forget-match]')
+  await page.waitForSelector('[data-testid=dialog-closest]')
+  await page.keyboard.press('Escape')
+  console.log('✓ remembered match skips the pop-up')
+
   // Ms. Leung: language at intake, sig code, verified translation, peel-back label.
   await page.click('[data-testid=tour-leung]')
   assert.equal(await page.inputValue('[data-testid=edit-lastName]'), 'Leung')
@@ -54,7 +68,7 @@ try {
   for (let i = 0; i < 4; i++) await page.click('[data-testid=step-do]')
   await printed()
   assert.equal(await text('[data-testid=label-translated-sig]'), '每日两次，每次1粒，口服')
-  assert.match(await text('[data-panel="2"]'), /Leung, May/)
+  assert.match(await text('[data-panel="1"]'), /Leung, May/)
   assert.equal(await text('[data-testid=edit-count]'), '1')
   await page.click('[data-testid=btn-reset-edits]')
   await page.click('[data-testid=tour-exit]')
@@ -70,10 +84,14 @@ try {
   await page.click('[data-testid=btn-print-translation]')
   assert.equal(await text('[data-testid=translated-sig]'), '每天 1 次，每次 1 粒胶囊')
   await printed()
-  // Figma C3: sentence-case directions, details on the front, warnings on stickers.
-  assert.equal(await text('[data-testid=label-english-sig]'), 'Take 1 capsule once a day')
-  assert.match(await text('[data-panel="1"]'), /Qty: 30 CAP · Refills: 6/)
-  assert.equal(await page.locator('[data-testid=label-stickers] .lbl-sticker').count(), 5)
+  // Figma "C3 - Revision Final": Kroll's English front with the warnings down the side,
+  // and the directions and numbered warnings in Chinese underneath.
+  assert.equal(await text('[data-testid=label-english-sig]'), 'TAKE 1 CAPSULE ONCE A DAY')
+  assert.match(await text('[data-panel="1"]'), /Rx:1000051/)
+  assert.match(await text('[data-panel="1"]'), /Refills: 6/)
+  assert.equal(await page.locator('[data-testid=label-warnings] p').count(), 5)
+  assert.equal(await page.locator('[data-testid=label-translated-warnings] li').count(), 5)
+  assert.match(await text('[data-testid=label-translated-warnings]'), /本药可能使尿液或粪便变色/)
   assert.equal(await page.getAttribute('[data-panel="1"]', 'data-vial'), '16')
   await page.click('[data-testid=btn-peel]')
   console.log('✓ exact match prints both panels')
@@ -148,6 +166,7 @@ try {
   await page.click('[data-testid=vial-30]')
   await page.click('[data-testid=btn-labels-f2]')
   assert.equal(await page.getAttribute('[data-panel="1"]', 'data-vial'), '30')
+  assert.equal(Math.round(await page.evaluate(() => document.querySelector('[data-panel="1"]').offsetWidth)), 576)
   await page.click('[data-testid=btn-preview-close]')
   await page.click('[data-testid=vial-field]')
   await page.click('[data-testid=vial-16]')

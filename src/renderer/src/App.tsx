@@ -223,6 +223,8 @@ export default function App() {
   // Once a translation is confirmed, it lands in the Rx (Figma B5) and the labels print.
   useEffect(() => {
     if (!state.confirmed || state.screen !== 'fill') return
+    // A remembered match shows on screen and prints on the pharmacist's go.
+    if (state.confirmed.match === 'remembered') return
     if (state.preview) return
     const timer = setTimeout(() => dispatch({ type: 'print', englishOnly: false, view: printView }), 1400)
     return () => clearTimeout(timer)
@@ -341,6 +343,8 @@ export default function App() {
                   onEdit={(changes) => dispatch({ type: 'edit', changes })}
                   sigInput={state.sigInput}
                   translated={state.confirmed?.text ?? null}
+                  remembered={state.confirmed?.learned ?? null}
+                  onForget={() => dispatch({ type: 'forgetMatch' })}
                   dialogOpen={state.dialog !== null}
                   onSig={(sig) => dispatch({ type: 'setSig', sig })}
                   onSubmit={() => dispatch({ type: 'submitSig' })}

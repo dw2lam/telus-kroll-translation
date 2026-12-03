@@ -83,7 +83,7 @@ export const TOURS: Tour[] = [
       },
       {
         title: 'Two labels print',
-        body: 'The English label leads with her name, the drug and the directions. The translated directions sit on a peel-back panel underneath, and warnings go on separate stickers on the vial. No new hardware.',
+        body: 'The English label keeps Kroll’s usual layout: Rx and patient, drug, directions, and the warnings down the side. Underneath, a peel-back panel has the directions and the same numbered warnings in Chinese. No new hardware.',
         highlight: printOutput,
       },
       {
@@ -189,6 +189,35 @@ export const TOURS: Tour[] = [
     ],
   },
   {
+    id: 'remembered',
+    title: 'Typed it before? No pop-up',
+    summary: 'A free-text sig matched on an earlier fill. Kroll reuses the match, shows the standard English on screen, and prints on the pharmacist’s go.',
+    setup: { type: 'scenario', persona: 'leung', language: 'zh-Hans', sig: '1 CAP QHS PRN DIZZINESS' },
+    steps: [
+      {
+        title: 'A sig matched before',
+        body: 'Five days ago the pharmacist matched “1 CAP QHS PRN DIZZINESS” to the verified “at bedtime as needed” sentence and printed it.',
+        highlight: () => '[data-testid=sig-input]',
+        doLabel: 'Press Enter',
+        perform: () => [{ type: 'submitSig' }],
+        done: (s) => s.confirmed?.match === 'remembered',
+      },
+      {
+        title: 'On screen, nothing to confirm',
+        body: 'Kroll remembers what this pharmacy meant by it. The standard English and the translation show on Fill Rx, with no pop-up. If it’s wrong, “Not this one?” brings the matching pop-up back.',
+        highlight: () => '[data-testid=remembered-match]',
+        doLabel: 'Print (F12)',
+        perform: (_s, ctx) => [{ type: 'print', englishOnly: false, view: ctx.view }],
+        done: printed,
+      },
+      {
+        title: 'On the record',
+        body: 'The log marks the match as remembered and points at the print where it was confirmed, so the pharmacist’s earlier check stays on file.',
+        highlight: printOutput,
+      },
+    ],
+  },
+  {
     id: 'tech-preview',
     title: 'Technician flags a line before printing',
     summary: 'A bilingual technician spots an unclear heading in the preview. The headings print in English; the directions stay translated.',
@@ -220,7 +249,7 @@ export const TOURS: Tour[] = [
       },
       {
         title: 'Pick the line by its English',
-        body: 'Each line shows the standard English next to the translation, so anyone can point at it. Warnings aren’t listed: they’re English stickers now. No phrase IDs.',
+        body: 'Each line shows the standard English next to the translation, so anyone can point at it: the directions, each numbered warning, the headings. No phrase IDs.',
         highlight: () => '[data-testid=line-chrome]',
         doLabel: 'Pick the headings',
         perform: () => [{ type: 'report', changes: { line: 'chrome' } }, { type: 'reportStep', step: 'form' }],

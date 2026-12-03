@@ -19,7 +19,7 @@ import {
 import { type Details, krollDate, krollDateTime, LIBRARY_VERSION, PERSONA_RX, PERSONAS, type PersonaId, PHARMACIST, RX, SEED_REQUESTS, type TranslationRequest, WHOLE_LANGUAGE } from '@/data/demo'
 import { languageByCode } from '@/data/languages'
 import { provider } from '@/data/demoProvider'
-import { SEED_AUDIT, SEED_JOBS, SEED_RECEIPTS } from '@/data/history'
+import { SEED_AUDIT, SEED_JOBS, SEED_LEARNED, SEED_RECEIPTS } from '@/data/history'
 import { type DoseForm, fillDose, forForm, KROLL_EXPANSIONS, parseSigCode } from '@/data/phrasebook'
 import type { Candidate, LanguageCode, VerifiedSig } from '@/data/types'
 import { suggestVial, type VialId, vialById } from '@/labels/vials'
@@ -69,6 +69,26 @@ export interface PrintJob {
   record: TranslationRecord | null
 }
 
+/**
+ * A free-text sig this pharmacy has matched to a standard English sig before, and printed. Typing
+ * the same text again reuses the match without the pop-up. Kept in this pharmacy's Kroll only.
+ */
+export interface LearnedMatch {
+  sig: VerifiedSig
+  dose: string
+  form: DoseForm
+  /** The text as first typed. */
+  typed: string
+  confirmedBy: string
+  /** Kroll date the match was confirmed. */
+  confirmedOn: string
+  /** The print where it was confirmed. */
+  trace: string
+}
+
+/** The key a typed sig is remembered under: case and spacing don't matter. */
+export const normalizeSig = (sig: string): string => sig.trim().toUpperCase().replace(/\s+/g, ' ')
+
 /** The Rx history entry that makes the split of responsibility visible. */
 export type TranslationRecord =
   | { kind: 'translated'; language: string; trace: string; version: string; confirmedBy: string; printed: string; receipt: PrintReceipt['status'] }
@@ -109,7 +129,9 @@ export interface FlowState {
   /** The vial picked on Fill Rx. Null: Kroll suggests one from the quantity. */
   vial: VialId | null
   dialog: Dialog | null
-  confirmed: null | { sig: VerifiedSig; dose: string; form: DoseForm; text: string; match: MatchType }
+  confirmed: null | { sig: VerifiedSig; dose: string; form: DoseForm; text: string; match: MatchType; learned?: LearnedMatch }
+  /** Free-text sigs matched and printed before, by `normalizeSig`. Typing one again skips the pop-up. */
+  learned: Record<string, LearnedMatch>
   job: PrintJob | null
   /** The label preview open inside Kroll: right after printing, or on request. */
   preview: null | 'printed' | 'requested'
@@ -147,6 +169,7 @@ export const initialState: FlowState = {
   vial: null,
   dialog: null,
   confirmed: null,
+  learned: SEED_LEARNED,
   job: null,
   preview: null,
   requestTranslation: true,
@@ -177,6 +200,8 @@ export type Action =
   | { type: 'selectCandidate'; index: number }
   | { type: 'noneOfThese' }
   | { type: 'noneOfTheseFit' }
+  /** The remembered match is wrong: forget it and match the sig again. */
+  | { type: 'forgetMatch' }
   | { type: 'print'; englishOnly: boolean; view: '3d' | 'inline' }
   | { type: 'previewLabels' }
   | { type: 'closePreview' }
@@ -236,7 +261,6 @@ export function linesOf(job: PrintJob): LabelLine[] {
     sigCode: job.translation.sigCode,
     text: job.translation.text,
     gloss: job.translation.gloss,
-    pointer: vialById(job.vial).pointer,
   })
 }
 
@@ -307,7 +331,14 @@ function withPausedLines(job: PrintJob, paused: string[]): PrintJob {
 }
 
 /** Logs a print (PRD 2) and queues or sends its receipt. Translated prints only send receipts. */
-function logPrint(state: FlowState, job: PrintJob, match: AuditEntry['match'], sigTyped: string, corrects?: string): Pick<FlowState, 'audit' | 'jobs' | 'receipts'> {
+function logPrint(
+  state: FlowState,
+  job: PrintJob,
+  match: AuditEntry['match'],
+  sigTyped: string,
+  corrects?: string,
+  rememberedFrom?: string,
+): Pick<FlowState, 'audit' | 'jobs' | 'receipts'> {
   const lines = linesOf(job)
   const entry = sealEntry({
     trace: job.trace,
@@ -327,6 +358,7 @@ function logPrint(state: FlowState, job: PrintJob, match: AuditEntry['match'], s
     reports: [],
     patient: `${job.details.lastName}${job.details.firstName ? `, ${job.details.firstName}` : ''}`,
     ...(corrects ? { corrects } : {}),
+    ...(rememberedFrom ? { rememberedFrom } : {}),
   })
   return {
     audit: [...state.audit, entry],
@@ -342,7 +374,7 @@ const recordFor = (job: PrintJob, state: FlowState, now: Date): TranslationRecor
         language: languageByCode(job.translation.language).name,
         trace: job.trace,
         version: job.libraryVersion,
-        confirmedBy: PHARMACIST,
+        confirmedBy: state.confirmed?.learned ? `${state.confirmed.learned.confirmedBy}, ${state.confirmed.learned.confirmedOn} (trace ${state.confirmed.learned.trace})` : PHARMACIST,
         printed: krollDateTime(now),
         receipt: state.online ? 'sent' : 'queued',
       }
@@ -358,6 +390,16 @@ function newRequest(state: FlowState, now: Date): TranslationRequest {
     rx: rxOf(state),
     logged: krollDate(now),
     status: 'Pending',
+  }
+}
+
+/** A translated print of a sig matched by hand (closest or top five) is remembered for next time. */
+function learn(state: FlowState, job: PrintJob, typed: string, now: Date): FlowState['learned'] {
+  const c = state.confirmed
+  if (!job.translation || !c || (c.match !== 'closest-confirmed' && c.match !== 'selected-confirmed')) return state.learned
+  return {
+    ...state.learned,
+    [normalizeSig(typed)]: { sig: c.sig, dose: c.dose, form: c.form, typed: typed.trim(), confirmedBy: PHARMACIST, confirmedOn: krollDate(now), trace: job.trace },
   }
 }
 
@@ -392,6 +434,24 @@ export function reducer(state: FlowState, action: Action): FlowState {
       if (!sig) return state
       const language = languageByCode(state.language)
       if (language.code === 'en') return { ...state, sigEntered: sig, confirmed: null, dialog: null }
+      // Matched and printed before: reuse it, shown on screen, with no pop-up.
+      const learned = state.learned[normalizeSig(sig)]
+      if (learned) {
+        const candidate: Candidate = { sig: learned.sig, dose: learned.dose, form: learned.form, confidence: 1 }
+        const text = provider.render(learned.sig, language, learned.dose, learned.form)
+        if (text !== null && isPaused(state, candidate)) {
+          return { ...state, sigEntered: sig, confirmed: null, dialog: { kind: 'paused', candidate }, requestTranslation: true }
+        }
+        if (text !== null) {
+          return {
+            ...state,
+            sigEntered: sig,
+            dialog: null,
+            requestTranslation: true,
+            confirmed: { sig: learned.sig, dose: learned.dose, form: learned.form, text, match: 'remembered', learned },
+          }
+        }
+      }
       const result = provider.translate(sig, language)
       let dialog: Dialog =
         result.kind === 'candidates'
@@ -427,6 +487,11 @@ export function reducer(state: FlowState, action: Action): FlowState {
       return state.dialog?.kind === 'candidates' ? { ...state, dialog: { ...state.dialog, selected: action.index } } : state
     case 'noneOfThese':
       return { ...state, dialog: { kind: 'guide' } }
+    case 'forgetMatch': {
+      const learned = { ...state.learned }
+      delete learned[normalizeSig(state.sigEntered || state.sigInput)]
+      return reducer({ ...state, learned, confirmed: null, job: null, preview: null }, { type: 'submitSig' })
+    }
     case 'noneOfTheseFit': {
       const language = languageByCode(state.language)
       return {
@@ -447,8 +512,9 @@ export function reducer(state: FlowState, action: Action): FlowState {
       let job = withPausedLines(buildJob(state, action.englishOnly), state.paused)
       if (!record) record = recordFor(job, state, now)
       job = { ...job, record }
-      const logged = logPrint(state, job, job.translation ? (state.confirmed?.match ?? 'exact') : 'english-only', state.sigEntered || state.sigInput)
-      return sendToPrinter({ ...state, ...logged, requests }, job, action.view)
+      const typed = state.sigEntered || state.sigInput
+      const logged = logPrint(state, job, job.translation ? (state.confirmed?.match ?? 'exact') : 'english-only', typed, undefined, state.confirmed?.learned?.trace)
+      return sendToPrinter({ ...state, ...logged, requests, learned: learn(state, job, typed, now) }, job, action.view)
     }
     case 'toggleRequest':
       return { ...state, requestTranslation: !state.requestTranslation }
@@ -550,7 +616,8 @@ export function reducer(state: FlowState, action: Action): FlowState {
         ? { ...state.job, translation: null, englishLines: [] }
         : { ...state.job, englishLines: [...new Set([...state.job.englishLines, r.line!])] }
       job = { ...job, record: recordFor(job, state, now) }
-      const logged = logPrint(state, job, job.translation ? (state.confirmed?.match ?? 'exact') : 'english-only', state.sigEntered || state.sigInput)
+      // Not learned: a line was reported, so the match isn't one to reuse without looking.
+      const logged = logPrint(state, job, job.translation ? (state.confirmed?.match ?? 'exact') : 'english-only', state.sigEntered || state.sigInput, undefined, job.translation ? state.confirmed?.learned?.trace : undefined)
       return sendToPrinter({ ...state, ...logged, preview: null }, job, action.view)
     }
     case 'reprint': {
