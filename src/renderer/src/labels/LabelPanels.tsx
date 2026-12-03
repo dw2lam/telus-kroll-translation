@@ -114,10 +114,6 @@ export function Panel2({ job }: { job: PrintJob }) {
             )
           })}
         </ol>
-        {/* Not on the Figma label: the trace code ties the label to its audit entry (PRD 2), and the demo flag says the wording is unverified. */}
-        <p className="lbl-trace" data-testid="label-trace">
-          Trace {job.trace} · Library {job.libraryVersion} · <span className="lbl-demo">demo wording, not verified</span>
-        </p>
       </div>
     </Sized>
   )
