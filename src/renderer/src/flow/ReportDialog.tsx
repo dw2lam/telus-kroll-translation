@@ -3,7 +3,7 @@ import { ISSUE_TYPES, NOTICED_BY, SEVERITY_TEXT, severityOf, type Taken } from '
 import { languageByCode } from '@/data/languages'
 import { DButton, Dialog as KDialog, DialogRow, PrintIcon } from '@/kroll/primitives'
 import { outcomeOf, shortTime } from './RxHistoryDialog'
-import { type Action, type FlowState, reportLines } from './state'
+import { type Action, allLinesChecked, type FlowState, reportLines } from './state'
 
 const TAKEN: { id: Taken; label: string }[] = [
   { id: 'yes', label: 'Yes' },
@@ -11,11 +11,11 @@ const TAKEN: { id: Taken; label: string }[] = [
   { id: 'unknown', label: 'Unknown' },
 ]
 
-const STATUS_TEXT = { received: 'Received by TELUS', paused: 'Confirmed by TELUS translators · sentence paused for every pharmacy', fixed: 'Fixed', noChange: 'No change to the library' } as const
+const STATUS_TEXT = { received: 'Received by TELUS', paused: 'Paused by TELUS for every pharmacy · translators re-checking', fixed: 'Fixed in a Kroll update', noChange: 'No change to the library' } as const
 
 /**
  * PRD 1: report a translation issue. From the preview before printing, a printed label, the Rx
- * history, or a phone call (Rx number lookup). The pharmacist picks a line by its English, never a
+ * history, or a phone call (Rx number lookup). The pharmacist checks lines by their English, never a
  * phrase ID; severity is computed from the issue type, never chosen.
  */
 export function ReportDialog({ state, printView, dispatch }: { state: FlowState; printView: '3d' | 'inline'; dispatch: (a: Action) => void }) {
@@ -36,10 +36,9 @@ export function ReportDialog({ state, printView, dispatch }: { state: FlowState;
           <DButton onClick={close} testId="btn-report-cancel">Cancel</DButton>
           <DButton primary onClick={() => r.trace && dispatch({ type: 'reportStep', step: 'line' })} testId="btn-report-next">Next</DButton>
         </>}>
-        <span className="k-dnote">Find the label from what the patient can read you: the Rx number is on every label.</span>
         <form className="k-dialog-row" onSubmit={(e) => { e.preventDefault(); set({ rx: lookupRx.trim(), trace: null }) }}>
           <span className="k-dlabel">Rx number</span>
-          <input className="k-input" value={lookupRx} onChange={(e) => setLookupRx(e.target.value)} data-testid="report-rx" autoFocus />
+          <input className="k-input" placeholder="Rx number from the label" value={lookupRx} onChange={(e) => setLookupRx(e.target.value)} data-testid="report-rx" autoFocus />
           <DButton onClick={() => set({ rx: lookupRx.trim(), trace: null })} testId="btn-report-find">Find</DButton>
         </form>
         {prints.length === 0 ? (
@@ -68,22 +67,21 @@ export function ReportDialog({ state, printView, dispatch }: { state: FlowState;
   }
 
   if (r.step === 'line') {
+    const all = allLinesChecked(lines, r.lines)
+    const toggle = (key: string): void => set({ lines: r.lines.includes(key) ? r.lines.filter((k) => k !== key) : [...r.lines, key] })
     return (
-      <KDialog title="Report a translation issue — which line?" onClose={close} width={720} testId="dialog-report"
+      <KDialog title={beforePrint ? 'Report a translation issue — which lines?' : `Report a translation issue — Rx ${r.rx}, ${entry ? shortTime(entry.printedAt) : ''}`} onClose={close} width={720} testId="dialog-report"
         footer={<>
+          {r.origin === 'lookup' && <DButton onClick={() => dispatch({ type: 'reportStep', step: 'lookup' })} testId="btn-report-back" className="k-dbtn-back">← Back</DButton>}
+          <span style={{ flex: 1 }} />
           <DButton onClick={close} testId="btn-report-cancel">Cancel</DButton>
-          {r.origin === 'lookup' && <DButton onClick={() => dispatch({ type: 'reportStep', step: 'lookup' })} testId="btn-report-back">Back</DButton>}
-          <DButton primary onClick={() => r.line && dispatch({ type: 'reportStep', step: 'form' })} testId="btn-report-next">Next</DButton>
+          <DButton primary disabled={r.lines.length === 0} onClick={() => r.lines.length && dispatch({ type: 'reportStep', step: 'form' })} testId="btn-report-next">Next</DButton>
         </>}>
-        <span className="k-dnote">
-          {beforePrint ? 'The label about to print.' : `Rx ${r.rx} · ${entry ? shortTime(entry.printedAt) : ''} · ${language.name}.`} Each line shows the standard English it was translated from.
-        </span>
-        <div className="k-choices" role="radiogroup">
+        <div className="k-lines" role="group" aria-label="Lines">
           {lines.map((l) => (
-            <LineChoice key={l.key} id={l.key} selected={r.line === l.key} onSelect={() => set({ line: l.key })} english={l.english} text={l.text} lang={language.code} rtl={language.rtl} />
+            <LineCheck key={l.key} id={l.key} checked={r.lines.includes(l.key)} onToggle={() => toggle(l.key)} english={l.english} text={l.text} lang={language.code} rtl={language.rtl} />
           ))}
-          <LineChoice id="whole" selected={r.line === 'whole'} onSelect={() => set({ line: 'whole' })} english="Whole label" />
-          <LineChoice id="unsure" selected={r.line === 'unsure'} onSelect={() => set({ line: 'unsure' })} english="Not sure which line" />
+          <LineCheck id="all" checked={all} onToggle={() => set({ lines: all ? [] : lines.map((l) => l.key) })} english="All lines" className="k-line-all" />
         </div>
       </KDialog>
     )
@@ -95,17 +93,18 @@ export function ReportDialog({ state, printView, dispatch }: { state: FlowState;
     return (
       <KDialog title="Report a translation issue — what’s wrong?" onClose={close} width={640} testId="dialog-report"
         footer={<>
+          <DButton onClick={() => dispatch({ type: 'reportStep', step: 'line' })} testId="btn-report-back" className="k-dbtn-back">← Back</DButton>
+          <span style={{ flex: 1 }} />
           <DButton onClick={close} testId="btn-report-cancel">Cancel</DButton>
-          <DButton onClick={() => dispatch({ type: 'reportStep', step: 'line' })} testId="btn-report-back">Back</DButton>
-          <DButton primary onClick={() => ready && dispatch({ type: 'submitReport' })} testId="btn-report-submit">✓ Submit report</DButton>
+          <DButton primary disabled={!ready} onClick={() => ready && dispatch({ type: 'submitReport' })} testId="btn-report-submit">✓ Submit report</DButton>
         </>}>
-        <span className="k-hint">Line: {r.line === 'whole' ? 'Whole label' : r.line === 'unsure' ? 'Not sure which line' : lines.find((l) => l.key === r.line)?.english}</span>
+        <span className="k-hint" data-testid="report-lines-picked">{allLinesChecked(lines, r.lines) ? 'All lines' : lines.filter((l) => r.lines.includes(l.key)).map((l) => l.english).join(' · ')}</span>
         <fieldset className="k-fieldset">
           <legend>Issue</legend>
           {ISSUE_TYPES.map((t) => (
             <label key={t.id} className="k-check" data-testid={`issue-${t.id}`}>
               <input type="radio" name="issue" checked={r.type === t.id} onChange={() => set({ type: t.id })} />
-              <span><b>{t.label}</b> <span className="k-hint">{t.detail}</span></span>
+              <span><b>{t.label}</b>{t.id === 'wrongPhrase' && <> <span className="k-hint">{t.detail}</span></>}</span>
             </label>
           ))}
         </fieldset>
@@ -133,8 +132,7 @@ export function ReportDialog({ state, printView, dispatch }: { state: FlowState;
         </div>
         <label className="k-note">
           <span>Note (optional)</span>
-          <textarea value={r.note} onChange={(e) => set({ note: e.target.value })} rows={2} data-testid="report-note" />
-          <span className="k-hint is-warning">Don’t enter patient details. No patient information leaves the pharmacy.</span>
+          <textarea value={r.note} onChange={(e) => set({ note: e.target.value })} rows={2} placeholder="No patient details" data-testid="report-note" />
         </label>
         {r.type && (
           <div className={'k-severity is-s' + (severity ?? 0)} data-testid="report-severity">
@@ -149,7 +147,6 @@ export function ReportDialog({ state, printView, dispatch }: { state: FlowState;
                 <span>Logged as a usability signal. The phrase isn’t paused, because the translation itself is right.</span>
               </>
             )}
-            <span className="k-hint">Set by Kroll from the issue type, so every pharmacy’s reports are triaged the same way.</span>
           </div>
         )}
       </KDialog>
@@ -158,7 +155,11 @@ export function ReportDialog({ state, printView, dispatch }: { state: FlowState;
 
   // Done: report number, status, and what to do now.
   const report = state.reports.find((x) => x.id === r.reportId)!
-  const directions = r.line === 'directions' || r.line === 'whole' || r.line === 'unsure'
+  // Every line checked: English only. Otherwise the checked lines print in English and the rest
+  // stays translated (report p. 9).
+  const wholeLabel = allLinesChecked(lines, r.lines)
+  const directions = r.lines.length === 1 && r.lines[0] === 'directions'
+  const one = r.lines.length === 1
   const job = r.trace ? state.jobs[r.trace] : state.job
   const patient = job?.details
   const contact = report.taken === 'yes'
@@ -166,20 +167,20 @@ export function ReportDialog({ state, printView, dispatch }: { state: FlowState;
   return (
     <KDialog title={`Report ${report.id} submitted`} onClose={close} width={640} testId="dialog-report-done"
       footer={<>
-        {/* One primary action, last: English only when the directions were flagged, otherwise the line in English. */}
+        {/* One primary action, last: English only for the whole label, otherwise the flagged line in English. */}
         <DButton onClick={close} testId="btn-report-close">{beforePrint || r.trace ? 'Close' : '✓ Done'}</DButton>
         {beforePrint ? (
-          directions ? (
+          wholeLabel ? (
             <DButton primary onClick={() => dispatch({ type: 'printFlagged', englishOnly: true, view: printView })} testId="btn-print-english-only"><PrintIcon />Print English only</DButton>
           ) : (
             <>
               <DButton onClick={() => dispatch({ type: 'printFlagged', englishOnly: true, view: printView })} testId="btn-print-english-only"><PrintIcon />Print English only</DButton>
-              <DButton primary onClick={() => dispatch({ type: 'printFlagged', englishOnly: false, view: printView })} testId="btn-print-flagged"><PrintIcon />Print with this line in English</DButton>
+              <DButton primary onClick={() => dispatch({ type: 'printFlagged', englishOnly: false, view: printView })} testId="btn-print-flagged"><PrintIcon />{directions ? 'Print with directions in English' : one ? 'Print with this line in English' : 'Print with these lines in English'}</DButton>
             </>
           )
         ) : (
           r.trace &&
-          (directions ? (
+          (wholeLabel ? (
             <DButton primary onClick={() => dispatch({ type: 'reprint', trace: r.trace!, englishOnly: true, view: printView })} testId="btn-reprint-english"><PrintIcon />English-only reprint</DButton>
           ) : (
             <>
@@ -199,20 +200,22 @@ export function ReportDialog({ state, printView, dispatch }: { state: FlowState;
             <b>{STATUS_TEXT[t.status]}</b> <span className="k-hint">{shortTime(t.at)}</span>
           </li>
         ))}
-        {!report.timeline.some((t) => t.status === 'fixed' || t.status === 'noChange') && <li className="is-pending">TELUS translators review it. Kroll updates this when they respond.</li>}
+        {!report.timeline.some((t) => t.status === 'fixed' || t.status === 'noChange') && <li className="is-pending">Both TELUS translators re-check it within one business day. Kroll updates this when the fix ships.</li>}
       </ol>
       {beforePrint && (
         <span className="k-dnote" data-testid="report-print-note">
-          {directions
-            ? 'The flagged line is the dosing directions. Directions translate fully or not at all, so no translated label prints: English only.'
-            : 'The flagged headings can print in English; the directions stay translated. English only is always an option.'}
+          {wholeLabel
+            ? 'Every line was flagged, so it prints in English only.'
+            : directions
+              ? 'The directions print in English; the warnings and headings stay translated.'
+              : 'The flagged lines print in English; the rest stays translated.'}
         </span>
       )}
       {!beforePrint && (
         <span className="k-dnote">
-          {directions
-            ? 'The dosing directions were flagged, so a reprint is English only.'
-            : 'A corrected reprint prints the flagged line in English. The original print stays in the log; the reprint is a new entry.'}
+          {wholeLabel
+            ? 'Every line was flagged, so a reprint is English only.'
+            : 'A corrected reprint prints the flagged lines in English and keeps the rest translated. It is a new log entry.'}
         </span>
       )}
       {contact && patient && (
@@ -233,12 +236,12 @@ export function ReportDialog({ state, printView, dispatch }: { state: FlowState;
   )
 }
 
-function LineChoice({ id, selected, onSelect, english, text, lang, rtl }: { id: string; selected: boolean; onSelect: () => void; english: string; text?: string; lang?: string; rtl?: boolean }) {
+function LineCheck({ id, checked, onToggle, english, text, lang, rtl, className }: { id: string; checked: boolean; onToggle: () => void; english: string; text?: string; lang?: string; rtl?: boolean; className?: string }) {
   return (
-    <button type="button" className={'k-choice k-line' + (selected ? ' is-selected' : '')} role="radio" aria-checked={selected} onClick={onSelect} data-testid={`line-${id}`}>
-      {selected ? <span className="k-radio is-on" /> : <span className="k-radio" />}
+    <label className={'k-choice k-line' + (checked ? ' is-selected' : '') + (className ? ` ${className}` : '')} data-testid={`line-${id}`}>
+      <input type="checkbox" checked={checked} onChange={onToggle} />
       <span className="k-en">{english}</span>
       {text && <span className="k-tr" lang={lang} dir={rtl ? 'rtl' : 'ltr'}>{text}</span>}
-    </button>
+    </label>
   )
 }

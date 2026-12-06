@@ -67,7 +67,7 @@
 /* Dropdown list (Figma B1). */
 .k-list { position: absolute; z-index: 5; background: #fff; border: 1px solid var(--border-field); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); padding: 1px 0; }
 .k-list button { all: unset; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 16px; padding: 0 5px; width: 100%; box-sizing: border-box; font-size: 9px; cursor: pointer; }
-.k-list button .k-avail { font-size: 7px; color: var(--accent-ok); }
+.k-list button .k-avail { font-size: 7px; color: var(--accent-ok-text); }
 .k-list button:hover, .k-list button.is-selected { background: var(--accent-select); color: #fff; }
 .k-list button:hover .k-avail, .k-list button.is-selected .k-avail { color: #fff; }
 
@@ -83,12 +83,13 @@
 .k-dfield { flex: 1; min-width: 0; border: 1px solid var(--border-field); padding: 4px 6px; background: #fff; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; }
 .k-dfield .k-strong { font-weight: 700; }
 .k-dfield .k-match { font-size: 9px; white-space: nowrap; }
-.k-dfield .k-match.is-ok { color: var(--accent-ok); }
+.k-dfield .k-match.is-ok { color: var(--accent-ok-text); }
 .k-dfield .k-match.is-muted { color: var(--text-muted); }
 .k-dfield .k-translation { line-height: 1.5; width: 100%; }
 .k-dialog-footer { background: #fff; display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px 10px; }
 .k-dbtn { all: unset; height: 18px; display: inline-flex; align-items: center; padding: 0 10px; background: var(--surface-control); border: 1px solid var(--border-control); font-size: 9px; cursor: pointer; }
 .k-dbtn.is-primary { background: var(--accent-ok); color: #fff; }
+.k-dbtn.is-danger { background: #c62828; border-color: #9e1f1f; color: #fff; }
 .k-dbtn { gap: 5px; }
 .k-dbtn:disabled { opacity: 0.45; cursor: default; }
 .k-print-icon { flex-shrink: 0; }
@@ -105,9 +106,9 @@
 
 /* Hi-fi B3: source row, responsibility note, request box, translation record, requests list. */
 .k-badge { font-size: 8px; font-weight: 700; padding: 1px 5px; white-space: nowrap; border: 1px solid currentColor; }
-.k-badge.is-ok { color: var(--accent-ok); }
+.k-badge.is-ok { color: var(--accent-ok-text); }
 .k-badge.is-muted { color: var(--text-muted); }
-.k-badge.is-review { color: #b8862e; }
+.k-badge.is-review { color: #8c6418; }
 .k-badge.is-warn { color: var(--accent-warning); }
 .k-responsibility { font-size: 10px; line-height: 1.4; }
 .k-request { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border: 1px solid var(--border-field); background: var(--surface-chrome); }
@@ -194,7 +195,7 @@
 .k-entry-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
 .k-entry-grid .k-dialog-row > .k-dlabel { width: 70px; }
 .k-verify { font-size: 10px; font-weight: 700; }
-.k-verify.is-ok { color: var(--accent-ok); }
+.k-verify.is-ok { color: var(--accent-ok-text); }
 .k-verify.is-bad { color: var(--accent-warning); }
 .k-choice.k-line { align-items: flex-start; }
 .k-choice.k-line .k-en { font-size: 10px; }
@@ -226,3 +227,14 @@
 .k-remembered-head { display: flex; align-items: center; gap: 6px; font-size: 8px; color: var(--text-muted); }
 .k-remembered .k-hint { line-height: 1.35; }
 .k-linkbtn { padding: 0; border: 0; background: none; font: inherit; color: var(--accent-select); text-decoration: underline; cursor: pointer; }
+/* The translation shown on Fill Rx: language, Verified, and ✕ to take it off (or Ctrl+Z). */
+.k-trans-head { display: flex; align-items: center; gap: 6px; margin-top: 14px; }
+.k-trans-row { display: flex; align-items: stretch; gap: 0; }
+.k-trans-row .k-sigtext { flex: 1; min-width: 0; }
+.k-trans-clear { all: unset; width: 18px; display: grid; place-items: center; border: 1px solid var(--border-control); border-left: 0; background: var(--surface-control); font-size: 10px; cursor: pointer; }
+.k-trans-clear:hover { background: #fdecec; color: #8f1d1d; }
+.k-trans-std { font-size: 9px; color: #555; margin-top: 2px; }
+.k-line-all { border-top: 1px solid var(--border-control); margin-top: 2px; padding-top: 6px; }
+.k-lines { display: flex; flex-direction: column; }
+.k-choice.k-line input { margin: 2px 0 0; width: 11px; height: 11px; flex-shrink: 0; accent-color: var(--accent-ok); }
+.k-status-msg.is-ok { color: var(--accent-ok-text); }

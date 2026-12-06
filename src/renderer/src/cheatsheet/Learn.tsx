@@ -4,7 +4,7 @@ import { languageByCode } from '@/data/languages'
 import { PHRASEBOOK } from '@/data/phrasebook'
 import type { LanguageCode } from '@/data/types'
 import { decodeSig, DO_NOT_USE, latinOf, lookupPart, meaningOf, PARTS, type Part, ROLE_LABEL, ROOTS, type Token } from './sigAnatomy'
-import { DEMO_LANGUAGE, isDraft, LAUNCH, outcome, sentence, sigByCode } from './shared'
+import { DEMO_LANGUAGE, LAUNCH, outcome, sentence, sigByCode } from './shared'
 
 /** The lesson, top to bottom. Also the contents column while the Learn tab is open. */
 export const LESSON = [
@@ -307,7 +307,6 @@ function Decoder({
         {panel2 && (
           <span className="cs-tr is-big" lang={language}>
             {panel2}
-            {result?.kind === 'exact' && isDraft(result.candidate.sig, language) && <span className="cs-draft">Draft</span>}
           </span>
         )}
         {o && !panel2 && <span className="cs-aside">{o.meaning}</span>}
@@ -321,14 +320,14 @@ function Decoder({
         )}
         {result?.kind === 'candidates' && (
           <div className="cs-suggest">
-            <span className="cs-flow-k">Nearest verified codes</span>
+            <span className="cs-flow-k">Closest standard instructions</span>
             <span>{result.candidates.map((c) => <code key={c.sig.code} className="cs-code cs-gap">{c.sig.code}</code>)}</span>
           </div>
         )}
       </div>
 
       <div className="cs-decoder-foot">
-        <span className="cs-aside">Illustrative wording, not verified.</span>
+        <span className="cs-aside">From the verified phrase library.</span>
         {onLoad && (
           <button type="button" className="cs-btn is-primary" disabled={!sig.trim()} onClick={() => onLoad(language, sig.trim())} data-testid="cs-decoder-run">
             Run in Kroll

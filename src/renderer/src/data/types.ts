@@ -31,8 +31,6 @@ export interface VerifiedSig {
   code: string
   english: string
   translations: Partial<Record<LanguageCode, string>>
-  /** Unverified sentences drafted to fill the code list. Only an exact code reaches these; free text never does. */
-  drafts?: Partial<Record<LanguageCode, string>>
 }
 
 export interface Candidate {

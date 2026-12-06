@@ -5,7 +5,7 @@ import { shortTime } from './RxHistoryDialog'
 import { type Action, callbacksFor, type FlowState } from './state'
 
 /**
- * A notice from TELUS (PRD 1): it paused a phrase after its translators confirmed a report,
+ * A notice from TELUS (PRD 1): it paused a phrase after a report while its translators re-check it,
  * with this pharmacy's callback list built locally from its own audit log, or a fix shipped.
  */
 export function NoticeDialog({ state, dispatch }: { state: FlowState; dispatch: (a: Action) => void }) {
@@ -18,7 +18,7 @@ export function NoticeDialog({ state, dispatch }: { state: FlowState; dispatch: 
       <KDialog title="Translation library updated" onClose={close} width={520} testId="dialog-notice-fixed"
         footer={<DButton primary onClick={close} testId="btn-notice-close">OK</DButton>}>
         <span className="k-dnote">
-          Library {notice.version} is now in use. {notice.phraseIds.length ? 'The paused sentence was re-reviewed by both translators and is back in use; reports are marked Fixed.' : 'No sentences were paused.'}
+          This Kroll update brings library {notice.version}. {notice.phraseIds.length ? 'Both translators re-checked the paused sentence and the fix is in this update, so it’s back in use; reports are marked Fixed.' : 'No sentences were paused.'}
         </span>
         <span className="k-hint">Labels that printed in English while it was paused can be reprinted from Rx History.</span>
       </KDialog>
@@ -30,7 +30,7 @@ export function NoticeDialog({ state, dispatch }: { state: FlowState; dispatch: 
     <KDialog title="Translation paused" onClose={close} width={660} testId="dialog-notice-paused"
       footer={<DButton primary onClick={close} testId="btn-notice-close">OK</DButton>}>
       <span className="k-alert" role="alert">
-        {notice.elsewhere ? 'Another pharmacy reported' : `Your report ${notice.reportId} flagged`} a {languageByCode(notice.language).name} sentence, and both TELUS translators confirmed it could cause harm. TELUS has paused it for every Kroll pharmacy; it prints in English until the fix ships.
+        {notice.elsewhere ? 'Another pharmacy reported' : `Your report ${notice.reportId} flagged`} a {languageByCode(notice.language).name} sentence that could cause harm. TELUS paused it for every Kroll pharmacy; that line prints in English until the fix ships.
       </span>
       <div className="k-record">
         <span className="k-record-title">Paused sentence</span>

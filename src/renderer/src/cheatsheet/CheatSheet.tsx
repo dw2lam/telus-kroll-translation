@@ -5,7 +5,7 @@ import { hasTranslation, LANGUAGES, languageByCode } from '@/data/languages'
 import { KROLL_ALIASES } from '@/data/phrasebook'
 import type { LanguageCode, VerifiedSig } from '@/data/types'
 import { Learn, LESSON } from './Learn'
-import { DEMO_LANGUAGE, english, groupedCodes, isDraft, LAUNCH, type Outcome, OUTCOMES, sentence } from './shared'
+import { DEMO_LANGUAGE, english, groupedCodes, LAUNCH, type Outcome, OUTCOMES, sentence } from './shared'
 import { latinOf, meaningOf } from './sigAnatomy'
 import './cheatsheet.css'
 
@@ -167,7 +167,6 @@ export function CheatSheet({ onLoad, onClose, onSavePdf, standalone }: Props) {
                     {LAUNCH.map((l) => (
                       <td key={l} className="cs-tr" lang={l}>
                         {sentence(s, l)}
-                        {isDraft(s, l) && <span className="cs-draft">Draft</span>}
                       </td>
                     ))}
                   </tr>
@@ -200,7 +199,7 @@ export function CheatSheet({ onLoad, onClose, onSavePdf, standalone }: Props) {
     <>
       <section id="cs-outcomes" className="cs-card">
         <h2>What can happen</h2>
-        <p className="cs-lead">The Translated Sig pop-up has seven states, and a sig matched before skips it. Click an example to reach it.</p>
+        <p className="cs-lead">Exact and remembered matches show on Fill Rx; the rest open a pop-up. Click an example to reach it.</p>
         <table className="cs-table">
           <thead>
             <tr><th>State</th><th>What it means</th><th>Try it</th></tr>
@@ -256,7 +255,7 @@ export function CheatSheet({ onLoad, onClose, onSavePdf, standalone }: Props) {
             <tr><td>Rx → Rx History…</td><td>Every print of an Rx by number: view the entry, verify it against its receipt, export it, report an issue</td></tr>
             <tr><td>Utilities → Report a translation issue…</td><td>Starts from the Rx number a patient reads out</td></tr>
             <tr><td>Utilities → Translation reports…</td><td>Every report and its status: received, paused, fixed</td></tr>
-            <tr><td>Utilities → Translation requests…</td><td>Languages and sigs pharmacies asked for</td></tr>
+            <tr><td>Utilities → Translation requests…</td><td>Languages and instructions pharmacies asked for</td></tr>
             <tr><td>Preview labels</td><td>From the match pop-up: report a line before printing</td></tr>
             <tr><td>Rx 1000048</td><td>Ms. Leung’s earlier label, for the phone-call case</td></tr>
           </tbody>
@@ -332,7 +331,7 @@ export function CheatSheet({ onLoad, onClose, onSavePdf, standalone }: Props) {
           </div>
         )}
       </header>
-      <div className="cs-note">Ms. Leung reads Chinese (Simplified). All translated wording is illustrative, not verified.</div>
+      <div className="cs-note">Ms. Leung reads Chinese (Simplified).</div>
 
       <div className={'cs-body is-' + tab}>
         {!standalone && (

@@ -92,6 +92,8 @@ export function Panel2({ job }: { job: PrintJob }) {
   const chromeInEnglish = job.englishLines.includes('chrome')
   const dir = language.rtl ? 'rtl' : 'ltr'
   const translated = RX_WARNINGS[t.language] ?? []
+  // Flagged, paused or with no verified sentence: the directions print in English; the rest stays translated.
+  const directionsInEnglish = job.englishLines.includes('directions')
   return (
     <Sized job={job} className="lbl-back" panel="2">
       <div className="lbl-back-head" dir={dir}>
@@ -99,8 +101,14 @@ export function Panel2({ job }: { job: PrintJob }) {
         <span className="lbl-back-tag" dir="ltr">{strings.tag}</span>
       </div>
       <div className="lbl-back-body">
-        <p className="lbl-back-directions" lang={t.language} dir={dir} data-testid="label-translated-sig">{t.text}</p>
-        <p className="lbl-gloss">{t.gloss}</p>
+        {directionsInEnglish ? (
+          <p className="lbl-back-directions is-english" lang="en" dir="ltr" data-testid="label-translated-sig">{t.gloss}</p>
+        ) : (
+          <>
+            <p className="lbl-back-directions" lang={t.language} dir={dir} data-testid="label-translated-sig">{t.text}</p>
+            <p className="lbl-gloss">{t.gloss}</p>
+          </>
+        )}
         <div className="lbl-divider" />
         <ol className="lbl-back-warnings" data-testid="label-translated-warnings">
           {RX.warnings.map((english, i) => {

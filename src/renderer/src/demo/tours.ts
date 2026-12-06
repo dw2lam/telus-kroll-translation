@@ -35,9 +35,10 @@ export interface Tour {
   endsWith?: (s: FlowState) => boolean
 }
 
-const printed = (s: FlowState): boolean => s.screen === 'print' || s.preview === 'printed'
+/** Printed: the 3D print view, or (3D off) Kroll's status bar, which says so with no pop-up. */
+const printed = (s: FlowState): boolean => s.screen === 'print' || s.printed !== null
 const printOutput = (s: FlowState): string =>
-  s.screen === 'print' ? '[data-testid=print-status]' : s.preview ? '[data-testid=label-preview]' : '[data-testid=translated-sig]'
+  s.screen === 'print' ? '[data-testid=print-status]' : s.printed ? '[data-testid=status-message]' : '[data-testid=translated-sig]'
 
 export const TOURS: Tour[] = [
   {
@@ -48,7 +49,7 @@ export const TOURS: Tour[] = [
     steps: [
       {
         title: 'Record her language at intake',
-        body: 'Ms. Leung is 74 and can’t confidently read an English label. Her preferred language goes in the Language field on F3 Patient, the same field Kroll has today. That’s what turns translation on.',
+        body: 'Ms. Leung is 72 and can’t confidently read an English label. Her preferred language goes in the Language field on F3 Patient, the same field Kroll has today. That’s what turns translation on.',
         highlight: () => '[data-testid=language-field]',
         doLabel: 'Set Chinese (Simplified)',
         perform: () => [{ type: 'setLanguage', language: 'zh-Hans' }],
@@ -64,22 +65,19 @@ export const TOURS: Tour[] = [
       },
       {
         title: 'Enter the sig code',
-        body: '1C PO BID is one capsule by mouth, twice a day. It expands to the English label as usual, and Enter now also pulls up its verified Chinese sentence.',
+        body: '1C PO BID is one capsule by mouth, twice a day. It expands to the English label as usual, and Enter now also pulls up its verified Chinese sentence. An exact match needs no pop-up.',
         highlight: () => '[data-testid=sig-input]',
         doLabel: 'Press Enter',
         perform: () => [{ type: 'submitSig' }],
-        done: (s) => s.dialog?.kind === 'exact',
+        done: (s) => s.confirmed?.match === 'exact',
       },
       {
         title: 'A pre-verified translation',
-        body: 'Nothing is translated on the fly. In the product, AI drafts each sentence, two professional translators review it independently, and every approval is logged. The pharmacist only confirms.',
-        highlight: () => '[data-testid=btn-print-translation]',
-        doLabel: 'Print with translation',
-        perform: (s, ctx) =>
-          s.dialog?.kind === 'exact'
-            ? [{ type: 'confirm', candidate: s.dialog.candidate }, { type: 'print', englishOnly: false, view: ctx.view }]
-            : [],
-        done: (s) => s.confirmed !== null,
+        body: 'Nothing is translated on the fly. In the product, AI drafts each sentence, two professional translators review it independently, and every approval is logged. Fill Rx shows the verified sentence; F12 prints it, as for any Rx. ✕ beside it takes it off.',
+        highlight: () => '[data-testid=exact-match]',
+        doLabel: 'Print (F12)',
+        perform: (_s, ctx) => [{ type: 'print', englishOnly: false, view: ctx.view }],
+        done: printed,
       },
       {
         title: 'Two labels print',
@@ -132,7 +130,7 @@ export const TOURS: Tour[] = [
       },
       {
         title: 'The request queue',
-        body: 'Utilities → Translation requests lists every language and sig pharmacies asked for. The most requested get verified first.',
+        body: 'Utilities → Translation requests lists every language and instruction pharmacies asked for. The most requested get translated first.',
         highlight: () => '[data-testid=dialog-requests]',
         doLabel: 'Open requests',
         perform: () => [{ type: 'go', screen: 'fill' }, { type: 'openRequests' }],
@@ -143,46 +141,30 @@ export const TOURS: Tour[] = [
   {
     id: 'no-match',
     title: 'No verified sentence fits',
-    summary: 'A free-text sig. Closest match, top 5, phrasing guide, then English only with a translation request.',
+    summary: 'A free-text instruction. The closest standard instruction doesn’t say the same thing, so the directions print in English and a translation is requested.',
     setup: { type: 'scenario', persona: 'leung', language: 'zh-Hans', sig: '1 CAP DAILY FOR ANEMIA' },
     steps: [
       {
-        title: 'Enter a free-text sig',
-        body: 'Not every sig is a code. There is no verified Chinese sentence for “1 CAP DAILY FOR ANEMIA”.',
+        title: 'Enter a free-text instruction',
+        body: 'Not every instruction is a code. There is no standard instruction for “1 CAP DAILY FOR ANEMIA”.',
         highlight: () => '[data-testid=sig-input]',
         doLabel: 'Press Enter',
         perform: () => [{ type: 'submitSig' }],
         done: (s) => s.dialog?.kind === 'closest',
       },
       {
-        title: 'Closest match, never a guess',
-        body: 'Kroll shows the nearest verified sentence and how it read the sig. This one drops “for anemia”, so it isn’t the same instruction.',
+        title: 'Closest standard instruction',
+        body: 'Kroll offers the one nearest standard instruction with its verified translation. This one drops “for anemia”, so it doesn’t give the same directions.',
         highlight: () => '[data-testid=btn-not-this-one]',
         doLabel: 'Not this one',
         perform: () => [{ type: 'notThisOne' }],
-        done: (s) => s.dialog?.kind === 'candidates',
-      },
-      {
-        title: 'Top 5',
-        body: 'Other verified sentences ranked by fit. None of them say the same thing.',
-        highlight: () => '[data-testid=btn-none-of-these]',
-        doLabel: 'None of these',
-        perform: () => [{ type: 'noneOfThese' }],
-        done: (s) => s.dialog?.kind === 'guide',
-      },
-      {
-        title: 'Phrasing guide',
-        body: 'Codes that do translate. The pharmacist rewords only when that’s clinically right; here it isn’t.',
-        highlight: () => '[data-testid=btn-none-fit]',
-        doLabel: 'None of these fit',
-        perform: () => [{ type: 'noneOfTheseFit' }],
         done: (s) => s.dialog?.kind === 'cannotTranslate',
       },
       {
-        title: 'English only, translation requested',
-        body: 'A wrong translation is worse than none. The English label prints and the sig goes to the library team.',
+        title: 'Directions in English, translation requested',
+        body: 'A wrong translation is worse than none. The directions print in English, the warnings stay in Chinese, and the instruction goes to the library team through Kroll’s support channel. Ctrl+Z goes back to the closest match.',
         highlight: () => '[data-testid=btn-print-english]',
-        doLabel: 'Print English label',
+        doLabel: 'Print',
         perform: (_s, ctx) => [{ type: 'print', englishOnly: true, view: ctx.view }],
         done: printed,
       },
@@ -191,12 +173,12 @@ export const TOURS: Tour[] = [
   {
     id: 'remembered',
     title: 'Typed it before? No pop-up',
-    summary: 'A free-text sig matched on an earlier fill. Kroll reuses the match, shows the standard English on screen, and prints on the pharmacist’s go.',
+    summary: 'A free-text instruction matched on an earlier fill. Kroll reuses the match, shows it on Fill Rx, and prints on the pharmacist’s go.',
     setup: { type: 'scenario', persona: 'leung', language: 'zh-Hans', sig: '1 CAP QHS PRN DIZZINESS' },
     steps: [
       {
-        title: 'A sig matched before',
-        body: 'Five days ago the pharmacist matched “1 CAP QHS PRN DIZZINESS” to the verified “at bedtime as needed” sentence and printed it.',
+        title: 'An instruction matched before',
+        body: 'Five days ago the pharmacist matched “1 CAP QHS PRN DIZZINESS” to the standard “at bedtime as needed” instruction and printed it.',
         highlight: () => '[data-testid=sig-input]',
         doLabel: 'Press Enter',
         perform: () => [{ type: 'submitSig' }],
@@ -204,7 +186,7 @@ export const TOURS: Tour[] = [
       },
       {
         title: 'On screen, nothing to confirm',
-        body: 'Kroll remembers what this pharmacy meant by it. The standard English and the translation show on Fill Rx, with no pop-up. If it’s wrong, “Not this one?” brings the matching pop-up back.',
+        body: 'Kroll remembers what this pharmacy meant by it. The standard instruction and its translation show on Fill Rx, with no pop-up. If it’s wrong, ✕ matches it again.',
         highlight: () => '[data-testid=remembered-match]',
         doLabel: 'Print (F12)',
         perform: (_s, ctx) => [{ type: 'print', englishOnly: false, view: ctx.view }],
@@ -224,19 +206,19 @@ export const TOURS: Tour[] = [
     setup: { type: 'scenario', persona: 'leung', language: 'zh-Hans', sig: '1C PO BID' },
     steps: [
       {
-        title: 'Match the sig',
-        body: '1C PO BID matches a verified Chinese sentence exactly.',
+        title: 'Enter the sig',
+        body: '1C PO BID matches a verified Chinese sentence exactly, so it shows on Fill Rx with no pop-up.',
         highlight: () => '[data-testid=sig-input]',
         doLabel: 'Press Enter',
         perform: () => [{ type: 'submitSig' }],
-        done: (s) => s.dialog?.kind === 'exact',
+        done: (s) => s.confirmed?.match === 'exact',
       },
       {
         title: 'Preview before printing',
-        body: 'Most staff can’t read the script, but a bilingual technician can. The preview is the earliest place to catch a problem.',
-        highlight: () => '[data-testid=btn-preview-first]',
+        body: 'Most staff can’t read the script, but a bilingual technician can. The preview (Labels F2, or Ctrl+L) is the earliest place to catch a problem.',
+        highlight: () => '[data-testid=btn-labels-f2]',
         doLabel: 'Preview labels',
-        perform: (s) => (s.dialog?.kind === 'exact' ? [{ type: 'confirm', candidate: s.dialog.candidate }, { type: 'previewLabels' }] : []),
+        perform: () => [{ type: 'previewLabels' }],
         done: (s) => s.preview === 'requested',
       },
       {
@@ -248,16 +230,16 @@ export const TOURS: Tour[] = [
         done: (s) => s.report?.step === 'line',
       },
       {
-        title: 'Pick the line by its English',
-        body: 'Each line shows the standard English next to the translation, so anyone can point at it: the directions, each numbered warning, the headings. No phrase IDs.',
+        title: 'Check the line by its English',
+        body: 'Each line shows the standard English next to the translation, so anyone can point at it: the directions, each numbered warning, the headings. Check one or more; checked lines print in English.',
         highlight: () => '[data-testid=line-chrome]',
         doLabel: 'Pick the headings',
-        perform: () => [{ type: 'report', changes: { line: 'chrome' } }, { type: 'reportStep', step: 'form' }],
+        perform: () => [{ type: 'report', changes: { lines: ['chrome'] } }, { type: 'reportStep', step: 'form' }],
         done: (s) => s.report?.step === 'form',
       },
       {
         title: 'Say what’s wrong',
-        body: 'Meaning right but unclear. Kroll sets the severity itself: 2, reviewed within 5 business days. The report goes to TELUS; nothing is paused.',
+        body: 'Meaning right but unclear. Kroll sets the severity itself: 2. Translators re-check it within one business day; the sentence isn’t paused.',
         highlight: () => '[data-testid=issue-unclear]',
         doLabel: 'Submit report',
         perform: () => [{ type: 'report', changes: { type: 'unclear', noticedBy: 'technician' } }, { type: 'submitReport' }],
@@ -276,7 +258,7 @@ export const TOURS: Tour[] = [
   {
     id: 'directions-flagged',
     title: 'Dosing directions flagged before printing',
-    summary: 'If the directions themselves are wrong, no translated label prints. The severity 1 report goes to TELUS for review.',
+    summary: 'If the directions themselves are wrong, that line prints in English and the warnings stay in Chinese. TELUS pauses the sentence everywhere.',
     setup: { type: 'scenario', persona: 'leung', language: 'zh-Hans', sig: '1C PO BID' },
     steps: [
       {
@@ -284,10 +266,7 @@ export const TOURS: Tour[] = [
         body: 'Match the sig and open the preview.',
         highlight: () => '[data-testid=sig-input]',
         doLabel: 'Match and preview',
-        perform: (s) => {
-          const after = reducer(s, { type: 'submitSig' })
-          return after.dialog?.kind === 'exact' ? [{ type: 'submitSig' }, { type: 'confirm', candidate: after.dialog.candidate }, { type: 'previewLabels' }] : []
-        },
+        perform: () => [{ type: 'submitSig' }, { type: 'previewLabels' }],
         done: (s) => s.preview === 'requested',
       },
       {
@@ -297,25 +276,25 @@ export const TOURS: Tour[] = [
         doLabel: 'Report the directions',
         perform: (s) => [
           { type: 'startReport', origin: 'preview', trace: s.job?.trace },
-          { type: 'report', changes: { line: 'directions', type: 'meaning', noticedBy: 'technician' } },
+          { type: 'report', changes: { lines: ['directions'], type: 'meaning', noticedBy: 'technician' } },
           { type: 'reportStep', step: 'form' },
         ],
         done: (s) => s.report?.step === 'form',
       },
       {
         title: 'Severity 1: report submitted',
-        body: 'Changing the meaning is severity 1. Both TELUS translators review it within the hour. One report doesn’t pause the sentence for other pharmacies; TELUS does that only if they confirm it.',
+        body: 'Changing the meaning is severity 1. TELUS pauses the sentence in every pharmacy within hours, both translators re-check it within one business day, and the fix ships in the next Kroll update.',
         highlight: () => '[data-testid=btn-report-submit]',
         doLabel: 'Submit report',
         perform: () => [{ type: 'submitReport' }],
         done: (s) => s.report?.step === 'done',
       },
       {
-        title: 'English only',
-        body: 'Directions translate fully or not at all. Mixed English and translated directions are a documented hazard, so this prints English only.',
-        highlight: () => '[data-testid=btn-print-english-only]',
-        doLabel: 'Print English only',
-        perform: (_s, ctx) => [{ type: 'printFlagged', englishOnly: true, view: ctx.view }],
+        title: 'Directions in English',
+        body: 'Only the flagged line prints in English. The numbered warnings and headings underneath stay in Chinese.',
+        highlight: () => '[data-testid=btn-print-flagged]',
+        doLabel: 'Print',
+        perform: (_s, ctx) => [{ type: 'printFlagged', englishOnly: false, view: ctx.view }],
         done: printed,
       },
     ],
@@ -344,10 +323,10 @@ export const TOURS: Tour[] = [
       },
       {
         title: 'The line they read out',
-        body: 'In this example, the family says the Chinese directions leave out part of what the English says. They read out the line; the pharmacist picks it by its English.',
+        body: 'In this example, the family says the Chinese directions leave out part of what the English says. They read out the line; the pharmacist checks it by its English.',
         highlight: () => '[data-testid=line-directions]',
         doLabel: 'Pick the directions',
-        perform: () => [{ type: 'report', changes: { line: 'directions' } }, { type: 'reportStep', step: 'form' }],
+        perform: () => [{ type: 'report', changes: { lines: ['directions'] } }, { type: 'reportStep', step: 'form' }],
         done: (s) => s.report?.step === 'form',
       },
       {
@@ -360,15 +339,15 @@ export const TOURS: Tour[] = [
       },
       {
         title: 'Report submitted: call her, and report the incident',
-        body: 'The report goes to TELUS for review. Because she took it, Kroll prompts a call to the patient and reminds the pharmacy of its AIMS duty. Kroll doesn’t file it.',
+        body: 'TELUS pauses the sentence everywhere while its translators re-check it. Because she took it, Kroll prompts a call to the patient and reminds the pharmacy of its AIMS duty. Kroll doesn’t file it.',
         highlight: () => '[data-testid=report-aims]',
-        doLabel: 'English-only reprint',
-        perform: (_s, ctx) => [{ type: 'reprint', trace: 'W3R-6TB', englishOnly: true, view: ctx.view }],
+        doLabel: 'Reprint',
+        perform: (_s, ctx) => [{ type: 'reprint', trace: 'W3R-6TB', englishOnly: false, view: ctx.view }],
         done: printed,
       },
       {
         title: 'A new entry, not an edit',
-        body: 'The directions were flagged, so the reprint is English only. It is a new log entry that points at the original, which stays unchanged.',
+        body: 'The directions were flagged, so the reprint has them in English; the warnings stay in Chinese. It is a new log entry that points at the original, which stays unchanged.',
         highlight: printOutput,
       },
     ],
@@ -376,13 +355,13 @@ export const TOURS: Tour[] = [
   {
     id: 'network-pause',
     title: 'TELUS pauses a sentence',
-    summary: 'TELUS’s translators confirm another pharmacy’s report on Chinese “twice a day” and pause it. Every pharmacy is told, gets its callback list, and prints English.',
+    summary: 'Another pharmacy reports Chinese “twice a day” and TELUS pauses it everywhere while translators re-check it. Every pharmacy is told, gets its callback list, and prints that line in English.',
     setup: { type: 'scenario', persona: 'leung', language: 'zh-Hans', sig: '1C PO BID' },
     steps: [
       {
-        title: 'TELUS confirms a report',
-        body: 'Another pharmacy reported the Chinese twice-a-day sentence, and both TELUS translators confirmed it could cause harm. Only then is it paused. Simulated here from the presenter.',
-        doLabel: 'Simulate TELUS’s confirmation',
+        title: 'TELUS pauses a reported sentence',
+        body: 'Another pharmacy reported that the Chinese twice-a-day sentence could cause harm. TELUS pauses it in every pharmacy within hours, then both translators re-check it. Simulated here from the presenter.',
+        doLabel: 'Simulate the pause',
         perform: () => [{ type: 'simulateExternalReport' }],
         done: (s) => s.notice?.kind === 'paused',
       },
@@ -403,10 +382,10 @@ export const TOURS: Tour[] = [
         done: (s) => s.dialog?.kind === 'paused',
       },
       {
-        title: 'Paused: English until fixed',
-        body: 'Kroll explains why and prints English. No one is asked to judge the Chinese.',
+        title: 'Paused: that line in English until fixed',
+        body: 'Kroll explains why. The directions print in English and the warnings stay in Chinese. No one is asked to judge the Chinese.',
         highlight: () => '[data-testid=btn-print-english]',
-        doLabel: 'Print English label',
+        doLabel: 'Print',
         perform: (_s, ctx) => [{ type: 'print', englishOnly: true, view: ctx.view }],
         done: printed,
       },
@@ -417,18 +396,18 @@ export const TOURS: Tour[] = [
     title: 'TELUS ships the fix',
     summary: 'The paused sentence comes back in a new library version, reports close as Fixed, and labels translate again.',
     setup: { type: 'scenario', persona: 'leung', language: 'zh-Hans', sig: '1C PO BID' },
-    endsWith: (s) => s.dialog?.kind === 'exact' && s.paused.length === 0,
+    endsWith: (s) => s.confirmed?.match === 'exact' && s.paused.length === 0,
     steps: [
       {
         title: 'A sentence is paused',
-        body: 'Start where the last case ended: TELUS paused Chinese “twice a day” after confirming another pharmacy’s report.',
+        body: 'Start where the last case ended: TELUS paused Chinese “twice a day” after another pharmacy reported it.',
         doLabel: 'Pause it',
         perform: () => [{ type: 'simulateExternalReport' }],
         done: (s) => s.paused.length > 0,
       },
       {
-        title: 'Both translators re-review',
-        body: 'A severity 1 fix ships within 48 hours as a new library version.',
+        title: 'Both translators re-check it',
+        body: 'Both translators re-check it within one business day. The fix ships in the next Kroll update, with a new library version.',
         doLabel: 'Ship the fix',
         perform: () => [{ type: 'simulateFix' }],
         done: (s) => s.notice?.kind === 'fixed',
@@ -447,14 +426,14 @@ export const TOURS: Tour[] = [
         highlight: () => '[data-testid=sig-input]',
         doLabel: 'Press Enter',
         perform: () => [{ type: 'submitSig' }],
-        done: (s) => s.dialog?.kind === 'exact',
+        done: (s) => s.confirmed?.match === 'exact',
       },
     ],
   },
   {
     id: 'wrong-phrase',
     title: 'Wrong English phrase picked',
-    summary: 'The translation was right; the pharmacy chose the wrong sig. Logged as a pharmacy error. Nothing is paused.',
+    summary: 'The translation was right; the pharmacy chose the wrong instruction. Logged as a pharmacy error. Nothing is paused.',
     setup: { type: 'scenario', persona: 'leung', language: 'zh-Hans', sig: '1C PO BID' },
     endsWith: (s) => s.report?.step === 'done' && s.paused.length === 0,
     steps: [
@@ -471,7 +450,7 @@ export const TOURS: Tour[] = [
         body: 'In this example, fill 2 should have been once a day. The Chinese said exactly what the wrong English said.',
         highlight: () => '[data-testid=btn-history-report]',
         doLabel: 'Report a translation issue',
-        perform: () => [{ type: 'startReport', origin: 'history', trace: 'P7C-9KD' }, { type: 'report', changes: { line: 'directions' } }, { type: 'reportStep', step: 'form' }],
+        perform: () => [{ type: 'startReport', origin: 'history', trace: 'P7C-9KD' }, { type: 'report', changes: { lines: ['directions'] } }, { type: 'reportStep', step: 'form' }],
         done: (s) => s.report?.step === 'form',
       },
       {
@@ -495,18 +474,12 @@ export const TOURS: Tour[] = [
         title: 'The pharmacy goes offline',
         body: 'Translated labels still print from the local library. The print receipt to TELUS waits in a queue.',
         doLabel: 'Go offline and print',
-        perform: (s, ctx) => {
-          const offline = reducer(s, { type: 'setOnline', online: false })
-          const after = reducer(offline, { type: 'submitSig' })
-          return after.dialog?.kind === 'exact'
-            ? [{ type: 'setOnline', online: false }, { type: 'submitSig' }, { type: 'confirm', candidate: after.dialog.candidate }, { type: 'print', englishOnly: false, view: ctx.view }]
-            : []
-        },
+        perform: (_s, ctx) => [{ type: 'setOnline', online: false }, { type: 'submitSig' }, { type: 'print', englishOnly: false, view: ctx.view }],
         done: printed,
       },
       {
         title: 'Receipt queued',
-        body: 'The translation record says the receipt is queued. Its fingerprint was fixed at print time.',
+        body: 'Rx History records the receipt as queued. Its fingerprint was fixed at print time.',
         highlight: printOutput,
         doLabel: 'Back online',
         perform: () => [{ type: 'setOnline', online: true }],

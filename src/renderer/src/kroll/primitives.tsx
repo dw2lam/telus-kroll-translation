@@ -6,7 +6,7 @@ import leaf from '@/assets/leaf.svg'
  * The status bar's message, and a way to set it. Controls that aren't part of the demo say so
  * here instead of silently doing nothing.
  */
-export const KrollStatus = createContext<{ message: string | null; notify: (message: string) => void }>({ message: null, notify: () => {} })
+export const KrollStatus = createContext<{ message: string | null; notify: (message: string) => void; ok?: boolean }>({ message: null, notify: () => {} })
 
 const notInDemo = (label: string): string => `${label.replace(/\s+/g, ' ').trim()} isn’t part of this demo.`
 
@@ -15,7 +15,7 @@ export const pharmacistInitials = PHARMACIST.replace(/^RPh\s+/, '').split(/[\s.]
 
 /** Kroll's bottom bar: messages, the signed-in pharmacist, and the clock. */
 export function StatusBar() {
-  const { message } = useContext(KrollStatus)
+  const { message, ok } = useContext(KrollStatus)
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
     const t = window.setInterval(() => setNow(new Date()), 1000)
@@ -25,7 +25,7 @@ export function StatusBar() {
   const clock = `${pad(now.getMonth() + 1)}/${pad(now.getDate())}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
   return (
     <div className="k-status">
-      <span className={message ? 'k-status-msg' : undefined} data-testid="status-message">{message ?? 'Ready'}</span>
+      <span className={message ? 'k-status-msg' + (ok ? ' is-ok' : '') : undefined} data-testid="status-message">{message ?? 'Ready'}</span>
       <span>{`User: ${pharmacistInitials} (${PHARMACIST})`}</span>
       <span>{clock}</span>
     </div>
@@ -204,9 +204,9 @@ export function PrintIcon() {
   )
 }
 
-export function DButton({ children, primary, onClick, testId, disabled }: { children: ReactNode; primary?: boolean; onClick: () => void; testId?: string; disabled?: boolean }) {
+export function DButton({ children, primary, danger, className, onClick, testId, disabled }: { children: ReactNode; primary?: boolean; danger?: boolean; className?: string; onClick: () => void; testId?: string; disabled?: boolean }) {
   return (
-    <button type="button" className={'k-dbtn' + (primary ? ' is-primary' : '')} onClick={onClick} data-testid={testId} disabled={disabled}>
+    <button type="button" className={'k-dbtn' + (primary ? ' is-primary' : '') + (danger ? ' is-danger' : '') + (className ? ` ${className}` : '')} onClick={onClick} data-testid={testId} disabled={disabled}>
       {children}
     </button>
   )

@@ -78,7 +78,6 @@
 .cs-tr.is-big { font-size: 17px; line-height: 1.5; }
 .cs-code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; font-weight: 700; background: var(--surface-chrome); border: 1px solid var(--border-field); padding: 0 5px; white-space: nowrap; }
 .cs-code.is-big { font-size: 16px; padding: 2px 8px; }
-.cs-draft { margin-left: 6px; padding: 0 5px; font-family: var(--font-ui); font-size: 10px; font-weight: 600; color: var(--text-muted); border: 1px solid var(--border-field); background: var(--surface-chrome); white-space: nowrap; vertical-align: 2px; }
 .cs-keys td:first-child { width: 34%; font-weight: 600; white-space: nowrap; }
 .cs-nowrap { white-space: nowrap; font-weight: 600; }
 .cs-strong { font-weight: 600; width: 34%; }

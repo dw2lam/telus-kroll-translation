@@ -13,7 +13,7 @@ describe('walkthroughs', () => {
         })
         const end = stateAt(tour, steps.length, { view })
         if (tour.endsWith) expect(tour.endsWith(end)).toBe(true)
-        else expect(view === '3d' ? end.screen : end.preview).toBe(view === '3d' ? 'print' : 'printed')
+        else expect(view === '3d' ? end.screen : end.printed !== null).toBe(view === '3d' ? 'print' : true)
       })
     }
   }

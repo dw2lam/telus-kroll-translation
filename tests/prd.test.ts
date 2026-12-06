@@ -6,11 +6,11 @@ type A = Parameters<typeof reducer>[1]
 const run = (state: FlowState, ...actions: A[]): FlowState => actions.reduce(reducer, state)
 const fill = { ...initialState, screen: 'fill' as const }
 
-/** Ms. Leung, 1C PO BID, confirmed and printed in Chinese. */
+/** Ms. Leung, 1C PO BID: an exact match, so no pop-up; printed in Chinese. */
 function printBid(state: FlowState = fill): FlowState {
   const s = run(state, { type: 'setSig', sig: '1C PO BID' }, { type: 'submitSig' })
-  if (s.dialog?.kind !== 'exact') throw new Error(`expected exact, got ${s.dialog?.kind}`)
-  return run(s, { type: 'confirm', candidate: s.dialog.candidate }, { type: 'print', englishOnly: false, view: 'inline' })
+  if (s.confirmed?.match !== 'exact') throw new Error(`expected an exact match, got ${s.dialog?.kind}`)
+  return run(s, { type: 'print', englishOnly: false, view: 'inline' })
 }
 
 describe('PRD 2: audit log', () => {
@@ -66,10 +66,10 @@ describe('PRD 1: reporting', () => {
 
   it('before printing: flagged headings print in English, the directions stay translated', () => {
     const s = run(fill, { type: 'setSig', sig: '1C PO BID' }, { type: 'submitSig' })
-    const previewed = run(s, { type: 'confirm', candidate: (s.dialog as { candidate: never }).candidate }, { type: 'previewLabels' }, { type: 'startReport', origin: 'preview' })
+    const previewed = run(s, { type: 'previewLabels' }, { type: 'startReport', origin: 'preview' })
     const done = run(
       previewed,
-      { type: 'report', changes: { line: 'chrome', type: 'unclear', noticedBy: 'technician' } },
+      { type: 'report', changes: { lines: ['chrome'], type: 'unclear', noticedBy: 'technician' } },
       { type: 'submitReport' },
     )
     expect(done.reports.at(-1)).toMatchObject({ severity: 2, beforePrint: true })
@@ -80,40 +80,65 @@ describe('PRD 1: reporting', () => {
     expect(printed.audit.at(-1)!.linesInEnglish).toEqual(['chrome'])
   })
 
-  it('before printing: flagged dosing directions mean no translated label at all', () => {
+  it('before printing: flagged directions print in English, the warnings stay translated, and TELUS pauses the sentence', () => {
     const s = run(fill, { type: 'setSig', sig: '1C PO BID' }, { type: 'submitSig' })
-    const done = run(
+    const reported = run(
       s,
-      { type: 'confirm', candidate: (s.dialog as { candidate: never }).candidate },
       { type: 'previewLabels' },
       { type: 'startReport', origin: 'preview' },
-      { type: 'report', changes: { line: 'directions', type: 'meaning', noticedBy: 'technician' } },
+      { type: 'report', changes: { lines: ['directions'], type: 'meaning', noticedBy: 'technician' } },
+      { type: 'submitReport' },
+    )
+    // Report p. 9: staff report it, TELUS pauses it everywhere, then the translators re-check it.
+    expect(reported.paused).toEqual(['ZH-BID-001'])
+    expect(reported.reports.at(-1)!.timeline.map((t) => t.status)).toEqual(['received', 'paused'])
+    const done = run(reported, { type: 'printFlagged', englishOnly: false, view: 'inline' })
+    expect(done.job?.translation?.language).toBe('zh-Hans')
+    expect(done.job?.englishLines).toContain('directions')
+    expect(done.job?.englishLines).not.toContain('warning-1')
+    expect(run(reported, { type: 'printFlagged', englishOnly: true, view: 'inline' }).job?.translation).toBeNull()
+  })
+
+  it('checked lines print in English; every line checked prints English only', () => {
+    const s = run(fill, { type: 'setSig', sig: '1C PO BID' }, { type: 'submitSig' }, { type: 'previewLabels' }, { type: 'startReport', origin: 'preview' })
+    const two = run(
+      s,
+      { type: 'report', changes: { lines: ['warning-1', 'chrome'], type: 'unclear', noticedBy: 'technician' } },
+      { type: 'submitReport' },
+    )
+    expect(two.reports.at(-1)).toMatchObject({ lines: ['warning-1', 'chrome'], phraseIds: ['ZH-WARN-01-001', 'ZH-CHROME-001'] })
+    expect(run(two, { type: 'printFlagged', englishOnly: false, view: 'inline' }).job?.englishLines).toEqual(['warning-1', 'chrome'])
+    const all = ['directions', 'warning-1', 'warning-2', 'warning-3', 'warning-4', 'warning-5', 'chrome']
+    const done = run(
+      s,
+      { type: 'report', changes: { lines: all, type: 'unreadable', noticedBy: 'technician' } },
       { type: 'submitReport' },
       { type: 'printFlagged', englishOnly: false, view: 'inline' },
     )
     expect(done.job?.translation).toBeNull()
   })
 
-  it('a phone call days later: a severity 1 report is submitted, pauses nothing, and the reprint is a new entry', () => {
+  it('a phone call days later: a severity 1 report pauses the sentence, and the reprint is a new entry', () => {
     const s = run(
       fill,
       { type: 'startReport', origin: 'lookup' },
       { type: 'report', changes: { rx: '1000048', trace: 'W3R-6TB' } },
       { type: 'reportStep', step: 'line' },
-      { type: 'report', changes: { line: 'directions', type: 'missing', noticedBy: 'caregiver', taken: 'yes' } },
+      { type: 'report', changes: { lines: ['directions'], type: 'missing', noticedBy: 'caregiver', taken: 'yes' } },
       { type: 'submitReport' },
     )
-    expect(s.reports.at(-1)).toMatchObject({ severity: 1, taken: 'yes', phraseId: 'ZH-DAILY-CF-001' })
-    expect(s.reports.at(-1)!.timeline.map((t) => t.status)).toEqual(['received'])
-    // Team review 2026-11-16: one report never pauses a sentence for every pharmacy; TELUS confirms first.
-    expect(s.paused).toEqual([])
+    expect(s.reports.at(-1)).toMatchObject({ severity: 1, taken: 'yes', phraseIds: ['ZH-DAILY-CF-001'] })
+    expect(s.reports.at(-1)!.timeline.map((t) => t.status)).toEqual(['received', 'paused'])
+    expect(s.paused).toEqual(['ZH-DAILY-CF-001'])
     expect(s.notice).toBeNull()
     expect(s.report?.step).toBe('done')
     expect(callbackList(s.audit, 'ZH-DAILY-CF-001').map((e) => e.trace)).toEqual(['W3R-6TB'])
-    const reprinted = run(s, { type: 'reprint', trace: 'W3R-6TB', englishOnly: true, view: 'inline' })
+    const reprinted = run(s, { type: 'reprint', trace: 'W3R-6TB', englishOnly: false, view: 'inline' })
     const entry = reprinted.audit.at(-1)!
     expect(entry.corrects).toBe('W3R-6TB')
-    expect(reprinted.job?.translation).toBeNull()
+    expect(reprinted.job?.translation).not.toBeNull()
+    expect(entry.linesInEnglish).toContain('directions')
+    expect(run(s, { type: 'reprint', trace: 'W3R-6TB', englishOnly: true, view: 'inline' }).job?.translation).toBeNull()
     expect(reprinted.audit.find((e) => e.trace === 'W3R-6TB')!.linesInEnglish).toEqual([])
   })
 
@@ -126,7 +151,7 @@ describe('PRD 1: reporting', () => {
     const s = run(
       fill,
       { type: 'startReport', origin: 'history', trace: 'P7C-9KD' },
-      { type: 'report', changes: { line: 'directions', type: 'wrongPhrase', noticedBy: 'pharmacist', taken: 'no' } },
+      { type: 'report', changes: { lines: ['directions'], type: 'wrongPhrase', noticedBy: 'pharmacist', taken: 'no' } },
       { type: 'submitReport' },
     )
     expect(s.reports.at(-1)!.severity).toBeNull()
@@ -134,15 +159,30 @@ describe('PRD 1: reporting', () => {
     expect(s.paused).toEqual([])
   })
 
-  it('TELUS pauses a sentence it confirmed: it falls back to English here until the fix ships', () => {
+  it('less serious reports pause nothing', () => {
+    const s = run(
+      fill,
+      { type: 'startReport', origin: 'history', trace: 'P7C-9KD' },
+      { type: 'report', changes: { lines: ['directions'], type: 'unclear', noticedBy: 'pharmacist', taken: 'no' } },
+      { type: 'submitReport' },
+    )
+    expect(s.reports.at(-1)!.severity).toBe(2)
+    expect(s.paused).toEqual([])
+  })
+
+  it('TELUS pauses a reported sentence: the directions print in English here until the fix ships', () => {
     const s = run(fill, { type: 'simulateExternalReport' })
     expect(s.notice).toMatchObject({ kind: 'paused', elsewhere: true })
     const again = run(s, { type: 'closeNotice' }, { type: 'setSig', sig: '1C PO BID' }, { type: 'submitSig' })
     expect(again.dialog?.kind).toBe('paused')
+    const printed = run(again, { type: 'print', englishOnly: true, view: 'inline' })
+    expect(printed.job?.englishLines).toEqual(['directions'])
+    expect(printed.job?.translation?.language).toBe('zh-Hans')
+    expect(printed.audit.at(-1)!.match).toBe('directions-english')
     const fixed = run(again, { type: 'closeDialog' }, { type: 'simulateFix' })
     expect(fixed.libraryVersion).toBe('v2026.12')
     expect(fixed.reports.at(-1)!.timeline.at(-1)!.status).toBe('fixed')
-    expect(run(fixed, { type: 'closeNotice' }, { type: 'submitSig' }).dialog?.kind).toBe('exact')
+    expect(run(fixed, { type: 'closeNotice' }, { type: 'submitSig' }).confirmed?.match).toBe('exact')
   })
 })
 

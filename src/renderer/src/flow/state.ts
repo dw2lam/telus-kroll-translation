@@ -17,7 +17,7 @@ import {
   type TranslationReport,
 } from '@/data/audit'
 import { type Details, krollDate, krollDateTime, LIBRARY_VERSION, PERSONA_RX, PERSONAS, type PersonaId, PHARMACIST, RX, SEED_REQUESTS, type TranslationRequest, WHOLE_LANGUAGE } from '@/data/demo'
-import { languageByCode } from '@/data/languages'
+import { hasTranslation, languageByCode } from '@/data/languages'
 import { provider } from '@/data/demoProvider'
 import { SEED_AUDIT, SEED_JOBS, SEED_LEARNED, SEED_RECEIPTS } from '@/data/history'
 import { type DoseForm, fillDose, forForm, KROLL_EXPANSIONS, parseSigCode } from '@/data/phrasebook'
@@ -26,15 +26,16 @@ import { suggestVial, type VialId, vialById } from '@/labels/vials'
 
 export type Screen = 'patient' | 'fill' | 'print'
 
-/** Which Translated Sig pop-up is open (Figma B4, B4t, B7, B8, B9, B10, and the paused state). */
+/**
+ * Which translation pop-up is open: the closest standard instruction, no standard instruction, a
+ * paused sentence, or a language not translatable yet. An exact match opens none: it shows on Fill
+ * Rx and prints with the translation (report p. 16).
+ */
 export type Dialog =
-  | { kind: 'exact'; candidate: Candidate }
-  | { kind: 'closest'; candidate: Candidate; readAs: string; others: Candidate[] }
-  | { kind: 'candidates'; candidates: Candidate[]; selected: number }
-  | { kind: 'guide' }
-  | { kind: 'cannotTranslate'; reason: string }
+  | { kind: 'closest'; candidate: Candidate }
+  | { kind: 'cannotTranslate' }
   | { kind: 'notYetTranslatable' }
-  /** TELUS paused the matching sentence after confirming a report: it prints in English until fixed. */
+  /** TELUS paused the matching sentence after a report: that line prints in English until the fix ships. */
   | { kind: 'paused'; candidate: Candidate }
 
 /** What goes to the label printer. */
@@ -60,7 +61,7 @@ export interface PrintJob {
     /** The Kroll code the sentence is filed under. */
     sigCode: string
   }
-  /** Printed on translated labels; identifies the print, not the patient. */
+  /** Identifies the print, not the patient. Kept in the log and the record; not printed on the label. */
   trace: string
   libraryVersion: string
   /** Under-panel lines printed in English instead (flagged before printing, or paused). */
@@ -92,7 +93,8 @@ export const normalizeSig = (sig: string): string => sig.trim().toUpperCase().re
 /** The Rx history entry that makes the split of responsibility visible. */
 export type TranslationRecord =
   | { kind: 'translated'; language: string; trace: string; version: string; confirmedBy: string; printed: string; receipt: PrintReceipt['status'] }
-  | { kind: 'request'; id: string }
+  /** `directionsInEnglish`: the rest of the under-panel still printed in the patient's language. */
+  | { kind: 'request'; id: string; directionsInEnglish: boolean }
   | { kind: 'reprint'; trace: string; corrects: string; englishOnly: boolean }
 
 /** PRD 1's report, step by step. Lives in the reducer so walkthroughs can drive it. */
@@ -103,8 +105,8 @@ export interface ReportDraft {
   rx: string
   /** The print being reported. Null before printing (the job in the preview). */
   trace: string | null
-  /** A line key, `whole` or `unsure`. */
-  line: string | null
+  /** The line keys checked. Every line checked is the whole label: it prints in English only. */
+  lines: string[]
   type: IssueType | null
   noticedBy: NoticedBy | null
   taken: Taken | null
@@ -129,12 +131,16 @@ export interface FlowState {
   /** The vial picked on Fill Rx. Null: Kroll suggests one from the quantity. */
   vial: VialId | null
   dialog: Dialog | null
+  /** The pop-up Ctrl+Z (or ✕ beside the translation) goes back to. */
+  undo: Dialog | null
+  /** The status bar's line after printing (Kroll prints with no confirmation). */
+  printed: string | null
   confirmed: null | { sig: VerifiedSig; dose: string; form: DoseForm; text: string; match: MatchType; learned?: LearnedMatch }
   /** Free-text sigs matched and printed before, by `normalizeSig`. Typing one again skips the pop-up. */
   learned: Record<string, LearnedMatch>
   job: PrintJob | null
-  /** The label preview open inside Kroll: right after printing, or on request. */
-  preview: null | 'printed' | 'requested'
+  /** The label preview open inside Kroll, before printing (Labels F2, Ctrl+L). */
+  preview: null | 'requested'
   /** The English-only pop-ups' "request a verified translation" box. Checked by default. */
   requestTranslation: boolean
   /** Translation requests logged so far, oldest first. */
@@ -168,6 +174,8 @@ export const initialState: FlowState = {
   sigEntered: '',
   vial: null,
   dialog: null,
+  undo: null,
+  printed: null,
   confirmed: null,
   learned: SEED_LEARNED,
   job: null,
@@ -197,9 +205,8 @@ export type Action =
   | { type: 'closeDialog' }
   | { type: 'confirm'; candidate: Candidate }
   | { type: 'notThisOne' }
-  | { type: 'selectCandidate'; index: number }
-  | { type: 'noneOfThese' }
-  | { type: 'noneOfTheseFit' }
+  /** Ctrl+Z, or ✕ beside the translation: back one step (the pop-up, or no translation). */
+  | { type: 'undo' }
   /** The remembered match is wrong: forget it and match the sig again. */
   | { type: 'forgetMatch' }
   | { type: 'print'; englishOnly: boolean; view: '3d' | 'inline' }
@@ -272,11 +279,22 @@ export function reportLines(state: FlowState): LabelLine[] {
   return state.job ? linesOf(state.job) : []
 }
 
-/** The phrase a line points at; `whole` reports the directions, `unsure` points at nothing. */
-function reportedPhrase(lines: LabelLine[], line: string | null): { phraseId: string | null; english: string } {
-  if (line === 'unsure') return { phraseId: null, english: 'Not sure which line' }
-  const target = line === 'whole' ? lines.find((l) => l.kind === 'directions') : lines.find((l) => l.key === line)
-  return { phraseId: target?.phraseId ?? null, english: line === 'whole' ? 'Whole label' : (target?.english ?? '') }
+/** Every line checked: the whole label is reported, and it prints in English only. */
+export const allLinesChecked = (lines: LabelLine[], checked: string[]): boolean => lines.length > 0 && lines.every((l) => checked.includes(l.key))
+
+/** The phrases the checked lines point at, and their English as listed in the report. */
+function reportedPhrases(lines: LabelLine[], checked: string[]): { phraseIds: string[]; english: string } {
+  const picked = lines.filter((l) => checked.includes(l.key))
+  return {
+    phraseIds: picked.map((l) => l.phraseId).filter(Boolean),
+    english: allLinesChecked(lines, checked) ? 'All lines' : picked.map((l) => l.english).join(' · '),
+  }
+}
+
+/** The status bar's line after printing: Kroll prints with no confirmation. */
+function printedMessage(job: PrintJob): string {
+  if (!job.translation) return `Rx ${job.rx} filled · English label printed`
+  return `Rx ${job.rx} filled · labels printed in English and ${languageByCode(job.translation.language).name}`
 }
 
 /** Trace codes come from a per-launch random sequence: random-looking, never built from the Rx. */
@@ -323,11 +341,21 @@ function buildJob(state: FlowState, englishOnly: boolean, record: TranslationRec
   }
 }
 
-/** Under-panel lines whose phrase is paused print in English automatically. */
+/** Under-panel lines whose phrase is paused print in English automatically, the directions included. */
 function withPausedLines(job: PrintJob, paused: string[]): PrintJob {
   const lines = linesOf(job)
-  const auto = lines.filter((l) => l.kind !== 'directions' && paused.includes(l.phraseId)).map((l) => l.key)
+  const auto = lines.filter((l) => l.phraseId && paused.includes(l.phraseId)).map((l) => l.key)
   return auto.length ? { ...job, englishLines: [...new Set([...job.englishLines, ...auto])] } : job
+}
+
+/**
+ * No verified sentence for the directions (can't translate, or paused): the directions print in
+ * English on the under-panel, and the warnings and headings stay in the patient's language (report
+ * p. 9: Kroll prints that line in English). A language with no library prints English only.
+ */
+function withEnglishDirections(job: PrintJob, language: LanguageCode): PrintJob {
+  if (!hasTranslation(languageByCode(language))) return job
+  return { ...job, translation: { language, text: '', gloss: job.englishSig, sigCode: '' }, englishLines: ['directions'] }
 }
 
 /** Logs a print (PRD 2) and queues or sends its receipt. Translated prints only send receipts. */
@@ -393,7 +421,7 @@ function newRequest(state: FlowState, now: Date): TranslationRequest {
   }
 }
 
-/** A translated print of a sig matched by hand (closest or top five) is remembered for next time. */
+/** A translated print of a sig matched by hand (the closest standard instruction) is remembered for next time. */
 function learn(state: FlowState, job: PrintJob, typed: string, now: Date): FlowState['learned'] {
   const c = state.confirmed
   if (!job.translation || !c || (c.match !== 'closest-confirmed' && c.match !== 'selected-confirmed')) return state.learned
@@ -411,19 +439,18 @@ function nextReportId(reports: TranslationReport[]): string {
 
 /** Puts the job on the printer: the 3D view, or the preview inside Kroll. */
 function sendToPrinter(state: FlowState, job: PrintJob, view: '3d' | 'inline'): FlowState {
-  const next = { ...state, dialog: null, job, requestTranslation: true, report: null }
-  if (view === 'inline') return { ...next, screen: 'fill', preview: 'printed' }
-  return { ...next, screen: 'print', preview: null }
+  const next = { ...state, dialog: null, undo: null, job, requestTranslation: true, report: null, preview: null, printed: printedMessage(job) }
+  return { ...next, screen: view === 'inline' ? 'fill' : 'print' }
 }
 
 export function reducer(state: FlowState, action: Action): FlowState {
   switch (action.type) {
     case 'go':
-      return { ...state, screen: action.screen, dialog: null, preview: null }
+      return { ...state, screen: action.screen, dialog: null, preview: null, printed: null }
     case 'setLanguage':
-      return { ...state, language: action.language, confirmed: null }
+      return { ...state, language: action.language, confirmed: null, undo: null }
     case 'setSig':
-      return { ...state, sigInput: action.sig, confirmed: null }
+      return { ...state, sigInput: action.sig, confirmed: null, undo: null, printed: null }
     case 'setVial': {
       const next = { ...state, vial: action.vial }
       // The preview before printing follows the pick; a printed label keeps the vial it printed on.
@@ -432,6 +459,7 @@ export function reducer(state: FlowState, action: Action): FlowState {
     case 'submitSig': {
       const sig = state.sigInput.trim()
       if (!sig) return state
+      state = { ...state, undo: null, printed: null }
       const language = languageByCode(state.language)
       if (language.code === 'en') return { ...state, sigEntered: sig, confirmed: null, dialog: null }
       // Matched and printed before: reuse it, shown on screen, with no pop-up.
@@ -453,19 +481,25 @@ export function reducer(state: FlowState, action: Action): FlowState {
         }
       }
       const result = provider.translate(sig, language)
-      let dialog: Dialog =
-        result.kind === 'candidates'
-          ? { kind: 'candidates', candidates: result.candidates, selected: 0 }
-          : result.kind === 'noVerified'
-            ? { kind: 'guide' }
-            : result
-      // A paused sentence is never offered: it prints in English until the fix ships.
-      if ((dialog.kind === 'exact' || dialog.kind === 'closest') && isPaused(state, dialog.candidate)) {
-        dialog = { kind: 'paused', candidate: dialog.candidate }
-      } else if (dialog.kind === 'candidates') {
-        const open = dialog.candidates.filter((c) => !isPaused(state, c))
-        dialog = open.length ? { ...dialog, candidates: open } : { kind: 'paused', candidate: dialog.candidates[0] }
+      // An exact match needs no pop-up: Fill Rx shows it, and it prints with the translation.
+      if (result.kind === 'exact' && !isPaused(state, result.candidate)) {
+        const c = result.candidate
+        const form = c.form ?? 'capsule'
+        const text = provider.render(c.sig, language, c.dose, form)
+        if (text !== null) return { ...state, sigEntered: sig, dialog: null, requestTranslation: true, confirmed: { sig: c.sig, dose: c.dose, form, text, match: 'exact' } }
       }
+      // One closest standard instruction, never a list to pick from; none close enough is "no standard instruction".
+      const closest = result.kind === 'closest' ? result.candidate : result.kind === 'candidates' ? result.candidates[0] : result.kind === 'exact' ? result.candidate : null
+      let dialog: Dialog =
+        result.kind === 'notYetTranslatable'
+          ? { kind: 'notYetTranslatable' }
+          : result.kind === 'exact' && closest
+            ? { kind: 'paused', candidate: closest }
+            : closest
+              ? { kind: 'closest', candidate: closest }
+              : { kind: 'cannotTranslate' }
+      // A paused sentence is never offered: that line prints in English until the fix ships.
+      if (dialog.kind === 'closest' && isPaused(state, dialog.candidate)) dialog = { kind: 'paused', candidate: dialog.candidate }
       return { ...state, sigEntered: sig, confirmed: null, dialog, requestTranslation: true }
     }
     case 'closeDialog':
@@ -475,45 +509,42 @@ export function reducer(state: FlowState, action: Action): FlowState {
       const form = action.candidate.form ?? 'capsule'
       const text = provider.render(action.candidate.sig, language, action.candidate.dose, form)
       if (text === null) return state
-      const match: MatchType = state.dialog?.kind === 'closest' ? 'closest-confirmed' : state.dialog?.kind === 'candidates' ? 'selected-confirmed' : 'exact'
-      return { ...state, dialog: null, confirmed: { sig: action.candidate.sig, dose: action.candidate.dose, form, text, match } }
+      // Shown on Fill Rx like an exact match; F12 prints. Ctrl+Z or ✕ brings the pop-up back.
+      return { ...state, dialog: null, undo: state.dialog, confirmed: { sig: action.candidate.sig, dose: action.candidate.dose, form, text, match: 'closest-confirmed' } }
     }
-    case 'notThisOne': {
-      if (state.dialog?.kind !== 'closest') return state
-      const rest = [state.dialog.candidate, ...state.dialog.others].filter((c) => !isPaused(state, c))
-      return { ...state, dialog: { kind: 'candidates', candidates: rest, selected: 0 } }
+    case 'notThisOne':
+      return state.dialog?.kind === 'closest' ? { ...state, undo: state.dialog, dialog: { kind: 'cannotTranslate' } } : state
+    case 'undo': {
+      if (state.dialog && state.undo) return { ...state, dialog: state.undo, undo: null }
+      if (state.confirmed?.match === 'remembered') return reducer(state, { type: 'forgetMatch' })
+      if (state.confirmed) return { ...state, confirmed: null, dialog: state.undo, undo: null }
+      return state
     }
-    case 'selectCandidate':
-      return state.dialog?.kind === 'candidates' ? { ...state, dialog: { ...state.dialog, selected: action.index } } : state
-    case 'noneOfThese':
-      return { ...state, dialog: { kind: 'guide' } }
     case 'forgetMatch': {
       const learned = { ...state.learned }
       delete learned[normalizeSig(state.sigEntered || state.sigInput)]
       return reducer({ ...state, learned, confirmed: null, job: null, preview: null }, { type: 'submitSig' })
-    }
-    case 'noneOfTheseFit': {
-      const language = languageByCode(state.language)
-      return {
-        ...state,
-        dialog: { kind: 'cannotTranslate', reason: `No verified ${language.name} sig code represents “${state.sigEntered}”.` },
-      }
     }
     case 'print': {
       const now = new Date()
       let requests = state.requests
       let record: TranslationRecord | null = null
       const englishOnlyDialog = state.dialog?.kind === 'cannotTranslate' || state.dialog?.kind === 'notYetTranslatable'
+      // No verified sentence for these directions: that line prints in English, the rest stays translated.
+      const noSentence = action.englishOnly && (state.dialog?.kind === 'cannotTranslate' || state.dialog?.kind === 'paused')
+      let job = buildJob(state, action.englishOnly)
+      if (noSentence) job = withEnglishDirections(job, state.language)
+      job = withPausedLines(job, state.paused)
       if (action.englishOnly && englishOnlyDialog && state.requestTranslation) {
         const request = newRequest(state, now)
         requests = [...requests, request]
-        record = { kind: 'request', id: request.id }
+        record = { kind: 'request', id: request.id, directionsInEnglish: job.translation !== null }
       }
-      let job = withPausedLines(buildJob(state, action.englishOnly), state.paused)
       if (!record) record = recordFor(job, state, now)
       job = { ...job, record }
       const typed = state.sigEntered || state.sigInput
-      const logged = logPrint(state, job, job.translation ? (state.confirmed?.match ?? 'exact') : 'english-only', typed, undefined, state.confirmed?.learned?.trace)
+      const match: AuditEntry['match'] = !job.translation ? 'english-only' : noSentence ? 'directions-english' : (state.confirmed?.match ?? 'exact')
+      const logged = logPrint(state, job, match, typed, undefined, state.confirmed?.learned?.trace)
       return sendToPrinter({ ...state, ...logged, requests, learned: learn(state, job, typed, now) }, job, action.view)
     }
     case 'toggleRequest':
@@ -524,7 +555,7 @@ export function reducer(state: FlowState, action: Action): FlowState {
       return { ...state, showRequests: false }
     case 'previewLabels':
       if (!state.sigInput.trim()) return state
-      return { ...state, dialog: null, screen: 'fill', job: withPausedLines(buildJob(state, false), state.paused), preview: 'requested' }
+      return { ...state, dialog: null, screen: 'fill', printed: null, job: withPausedLines(buildJob(state, false), state.paused), preview: 'requested' }
     case 'closePreview':
       return { ...state, preview: null }
     case 'show3d':
@@ -560,7 +591,7 @@ export function reducer(state: FlowState, action: Action): FlowState {
           step: action.origin === 'lookup' ? 'lookup' : 'line',
           rx,
           trace,
-          line: null,
+          lines: [],
           type: null,
           noticedBy: fromPreview ? 'technician' : null,
           taken: null,
@@ -575,19 +606,19 @@ export function reducer(state: FlowState, action: Action): FlowState {
       return state.report ? { ...state, report: { ...state.report, step: action.step } } : state
     case 'submitReport': {
       const r = state.report
-      if (!r || !r.type || !r.noticedBy || !r.line) return state
+      if (!r || !r.type || !r.noticedBy || r.lines.length === 0) return state
       const now = new Date()
       const lines = reportLines(state)
-      const { phraseId, english } = reportedPhrase(lines, r.line)
+      const { phraseIds, english } = reportedPhrases(lines, r.lines)
       const severity = severityOf(r.type)
       const id = nextReportId(state.reports)
       const report: TranslationReport = {
         id,
         trace: r.trace ?? state.job?.trace ?? '',
         rx: r.rx,
-        line: r.line,
+        lines: r.lines,
         lineEnglish: english,
-        phraseId,
+        phraseIds,
         type: r.type,
         noticedBy: r.noticedBy,
         taken: r.trace ? r.taken : null,
@@ -599,8 +630,13 @@ export function reducer(state: FlowState, action: Action): FlowState {
           ...(severity === null ? [{ status: 'noChange' as const, at: now.toISOString() }] : []),
         ],
       }
-      // A report never pauses a sentence by itself (team review, 2026-11-16): it goes to TELUS,
-      // whose translators pause it for every pharmacy only once they confirm the problem.
+      // Report p. 9: staff report it, TELUS pauses the sentence in every pharmacy (within hours),
+      // then both translators re-check it. A severity 1 report pauses its sentences here from now
+      // on; less serious reports and pharmacy errors pause nothing.
+      if (severity === 1 && phraseIds.length) {
+        report.timeline.push({ status: 'paused', at: now.toISOString() })
+        return { ...state, reports: [...state.reports, report], paused: [...new Set([...state.paused, ...phraseIds])], report: { ...r, step: 'done', reportId: id } }
+      }
       return { ...state, reports: [...state.reports, report], report: { ...r, step: 'done', reportId: id } }
     }
     case 'closeReport':
@@ -609,12 +645,12 @@ export function reducer(state: FlowState, action: Action): FlowState {
       const r = state.report
       if (!r || !state.job) return state
       const now = new Date()
-      const flaggedDirections = r.line === 'directions' || r.line === 'whole'
-      const englishOnly = action.englishOnly || flaggedDirections || r.line === 'unsure'
-      // Dosing directions translate fully or not at all; any other flagged line prints in English.
+      // The checked lines print in English and the rest stays translated (report p. 9). Every line
+      // checked prints English only.
+      const englishOnly = action.englishOnly || allLinesChecked(linesOf(state.job), r.lines)
       let job = englishOnly
         ? { ...state.job, translation: null, englishLines: [] }
-        : { ...state.job, englishLines: [...new Set([...state.job.englishLines, r.line!])] }
+        : withPausedLines({ ...state.job, englishLines: [...new Set([...state.job.englishLines, ...r.lines])] }, state.paused)
       job = { ...job, record: recordFor(job, state, now) }
       // Not learned: a line was reported, so the match isn't one to reuse without looking.
       const logged = logPrint(state, job, job.translation ? (state.confirmed?.match ?? 'exact') : 'english-only', state.sigEntered || state.sigInput, undefined, job.translation ? state.confirmed?.learned?.trace : undefined)
@@ -624,8 +660,8 @@ export function reducer(state: FlowState, action: Action): FlowState {
       const old = state.jobs[action.trace]
       const r = state.report
       if (!old) return state
-      const flagged = r?.line ?? null
-      const englishOnly = action.englishOnly || !old.translation || flagged === 'directions' || flagged === 'whole' || flagged === 'unsure'
+      const flagged = r?.lines ?? []
+      const englishOnly = action.englishOnly || !old.translation || allLinesChecked(linesOf(old), flagged)
       const base: PrintJob = {
         ...old,
         id: ++jobs,
@@ -636,7 +672,7 @@ export function reducer(state: FlowState, action: Action): FlowState {
       }
       let job: PrintJob = englishOnly
         ? { ...base, translation: null, englishLines: [] }
-        : withPausedLines({ ...base, englishLines: [...new Set([...old.englishLines, ...(flagged ? [flagged] : [])])] }, state.paused)
+        : withPausedLines({ ...base, englishLines: [...new Set([...old.englishLines, ...flagged])] }, state.paused)
       job = { ...job, record: { kind: 'reprint', trace: job.trace, corrects: old.trace, englishOnly: !job.translation } }
       const entry = state.audit.find((e) => e.trace === action.trace)
       const logged = logPrint(state, job, job.translation ? (entry?.match ?? 'exact') : 'english-only', entry?.sigTyped ?? '', old.trace)
@@ -651,8 +687,8 @@ export function reducer(state: FlowState, action: Action): FlowState {
 
     // ---------------------------------------------------------------- Simulate (presenter)
     case 'simulateExternalReport': {
-      // Another pharmacy's severity 1 report on the Chinese twice-daily sentence, confirmed by both
-      // TELUS translators: TELUS pauses it for every Kroll pharmacy.
+      // Another pharmacy's severity 1 report on the Chinese twice-daily sentence: TELUS pauses it for
+      // every Kroll pharmacy while both translators re-check it (report p. 9).
       const phraseId = directionsPhraseId('BID', 'zh-Hans')
       if (state.paused.includes(phraseId)) return { ...state, notice: { kind: 'paused', phraseId, english: 'TAKE 1 CAPSULE BY MOUTH TWICE DAILY', language: 'zh-Hans', elsewhere: true, reportId: 'RPT-0098' } }
       const now = new Date().toISOString()
@@ -660,9 +696,9 @@ export function reducer(state: FlowState, action: Action): FlowState {
         id: 'RPT-0098',
         trace: '',
         rx: '',
-        line: 'directions',
+        lines: ['directions'],
         lineEnglish: 'TAKE [N] CAPSULE(S) BY MOUTH TWICE DAILY',
-        phraseId,
+        phraseIds: [phraseId],
         type: 'meaning',
         noticedBy: 'otherPharmacy',
         taken: 'unknown',

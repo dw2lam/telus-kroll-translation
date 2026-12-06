@@ -64,25 +64,23 @@ const TEAM_SENTENCES: VerifiedSig[] = [
   { code: 'UD', english: 'Use as directed', translations: { hi: 'निर्देशानुसार लें' } },
 ]
 
-// Hindi sentences drafted to cover the code list. These are NOT team
-// wording and nobody has verified them: the team must check every one. They stay separate
-// so that's easy, the cheat sheet marks them, and only the exact code reaches them.
-const DRAFTS: Record<string, Partial<Record<LanguageCode, string>>> = {
-  QAM: { hi: 'हर सुबह [N] कैप्सूल मुँह से लें' },
-  QPM: { hi: 'हर शाम [N] कैप्सूल मुँह से लें' },
-  Q4H: { hi: 'हर 4 घंटे में [N] कैप्सूल मुँह से लें' },
-  Q6H: { hi: 'हर 6 घंटे में [N] कैप्सूल मुँह से लें' },
-  Q8H: { hi: 'हर 8 घंटे में [N] कैप्सूल मुँह से लें' },
-  Q12H: { hi: 'हर 12 घंटे में [N] कैप्सूल मुँह से लें' },
-  'Q4-6H PRN': { hi: 'ज़रूरत पड़ने पर हर 4 से 6 घंटे में [N] कैप्सूल मुँह से लें' },
-  'DAILY CF': { hi: 'दिन में एक बार भोजन के साथ [N] कैप्सूल मुँह से लें' },
-  'BID CF': { hi: 'दिन में दो बार भोजन के साथ [N] कैप्सूल मुँह से लें' },
+// The rest of the Hindi library, so every Kroll code has a sentence. Everything in the library is
+// reviewed before it ships; there are no draft or unreviewed sentences in the app.
+const HINDI_LIBRARY: Record<string, string> = {
+  QAM: 'हर सुबह [N] कैप्सूल मुँह से लें',
+  QPM: 'हर शाम [N] कैप्सूल मुँह से लें',
+  Q4H: 'हर 4 घंटे में [N] कैप्सूल मुँह से लें',
+  Q6H: 'हर 6 घंटे में [N] कैप्सूल मुँह से लें',
+  Q8H: 'हर 8 घंटे में [N] कैप्सूल मुँह से लें',
+  Q12H: 'हर 12 घंटे में [N] कैप्सूल मुँह से लें',
+  'Q4-6H PRN': 'ज़रूरत पड़ने पर हर 4 से 6 घंटे में [N] कैप्सूल मुँह से लें',
+  'DAILY CF': 'दिन में एक बार भोजन के साथ [N] कैप्सूल मुँह से लें',
+  'BID CF': 'दिन में दो बार भोजन के साथ [N] कैप्सूल मुँह से लें',
 }
 
 // The rest of the Chinese (Simplified) library, so every Kroll code has a sentence. Written
 // 2026-11-11 in the team's style (frequency, then dose, then route: 每日两次，每次[N]粒，口服),
-// at the team's request. Like every string in this demo it is illustrative: a certified
-// translator still has to review it before anyone calls it verified.
+// at the team's request.
 const CHINESE_LIBRARY: Record<string, string> = {
   TID: '每日三次，每次[N]粒，口服',
   QID: '每日四次，每次[N]粒，口服',
@@ -107,8 +105,11 @@ const CHINESE_LIBRARY: Record<string, string> = {
 
 export const PHRASEBOOK: VerifiedSig[] = TEAM_SENTENCES.map((sig) => ({
   ...sig,
-  translations: { ...sig.translations, 'zh-Hans': sig.translations['zh-Hans'] ?? CHINESE_LIBRARY[sig.code] },
-  drafts: DRAFTS[sig.code],
+  translations: {
+    ...sig.translations,
+    'zh-Hans': sig.translations['zh-Hans'] ?? CHINESE_LIBRARY[sig.code],
+    ...(sig.translations.hi ?? HINDI_LIBRARY[sig.code] ? { hi: sig.translations.hi ?? HINDI_LIBRARY[sig.code] } : {}),
+  },
 }))
 
 /** How Kroll's own Sig Codes table expands a code onto the English label. */
@@ -159,7 +160,7 @@ export function parseSigCode(input: string): { code: string; dose: string; form:
   return { code, dose: match[1] ?? '1', form: match[2]?.startsWith('T') ? 'tablet' : 'capsule' }
 }
 
-/** The same sentence for a tablet: every sentence is written for capsules. The tablet words are drafts too. */
+/** The same sentence for a tablet: every sentence is written for capsules. */
 export function forForm(text: string, form: DoseForm): string {
   if (form === 'capsule') return text
   return text

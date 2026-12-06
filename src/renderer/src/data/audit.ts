@@ -36,7 +36,8 @@ export function labelLines(input: { language: LanguageCode; sigCode: string; tex
   const strings = languageByCode(language).label!
   const warnings = RX_WARNINGS[language] ?? []
   return [
-    { key: 'directions', kind: 'directions', english: input.gloss, text: input.text, phraseId: directionsPhraseId(input.sigCode, language) },
+    // No sig code: no verified sentence, so the directions printed in English and carry no phrase.
+    { key: 'directions', kind: 'directions', english: input.gloss, text: input.text, phraseId: input.sigCode ? directionsPhraseId(input.sigCode, language) : '' },
     ...warnings.map((text, i) => ({
       key: `warning-${i + 1}`,
       kind: 'warning' as const,
@@ -71,7 +72,8 @@ export interface AuditEntry {
   user: string
   sigTyped: string
   englishSig: string
-  match: MatchType | 'english-only'
+  /** `directions-english`: no verified sentence for the directions, which printed in English; the rest translated. */
+  match: MatchType | 'english-only' | 'directions-english'
   libraryVersion: string
   language: LanguageCode
   script: string
@@ -177,7 +179,7 @@ export const ISSUE_TYPES: { id: IssueType; label: string; detail: string }[] = [
   { id: 'unreadable', label: 'Characters or layout unreadable', detail: 'Broken characters, cut off, overlapping' },
   { id: 'unclear', label: 'Meaning right but unclear', detail: 'Awkward or hard to follow' },
   { id: 'formatting', label: 'Spacing or formatting only', detail: 'Still readable and correct' },
-  { id: 'wrongPhrase', label: 'Wrong English phrase picked', detail: 'The pharmacy chose a sig that didn’t match the prescription' },
+  { id: 'wrongPhrase', label: 'Wrong English phrase picked', detail: 'The pharmacy chose an instruction that didn’t match the prescription' },
 ]
 
 export type NoticedBy = 'pharmacist' | 'technician' | 'patient' | 'caregiver' | 'otherPharmacy'
@@ -198,8 +200,8 @@ export type Severity = 1 | 2 | 3 | null
 /**
  * Severity is computed, never chosen: changing the meaning or missing information is 1,
  * unreadable or unclear is 2, formatting only is 3. Picking the wrong English phrase is a
- * pharmacy error, logged as a usability signal. No report pauses a sentence by itself: only
- * TELUS does, once its translators confirm the problem.
+ * pharmacy error, logged as a usability signal. A severity 1 report pauses the sentence in every
+ * pharmacy (report p. 9); both translators then re-check it and the fix ships in the next Kroll update.
  */
 export function severityOf(type: IssueType): Severity {
   if (type === 'meaning' || type === 'missing') return 1
@@ -211,10 +213,10 @@ export function severityOf(type: IssueType): Severity {
 export const SEVERITY_TEXT: Record<1 | 2 | 3, { title: string; response: string }> = {
   1: {
     title: 'Severity 1 · Could cause harm',
-    response: 'Both TELUS translators review it within 1 hour. A single report doesn’t pause the sentence for other pharmacies; if the translators confirm it, TELUS pauses it everywhere and fixes it within 48 hours.',
+    response: 'TELUS pauses the sentence in every pharmacy within hours; it prints in English until the fix ships. Both translators re-check it within one business day, and the fix ships in the next Kroll update.',
   },
-  2: { title: 'Severity 2 · Misleading, not dangerous', response: 'Reviewed within 5 business days. Fixed in the next library update.' },
-  3: { title: 'Severity 3 · Cosmetic', response: 'Batched into the next library update.' },
+  2: { title: 'Severity 2 · Misleading, not dangerous', response: 'Translators re-check it within one business day. The sentence stays in use, and the fix ships in the next Kroll update.' },
+  3: { title: 'Severity 3 · Cosmetic', response: 'Batched into the next Kroll update.' },
 }
 
 export type ReportStatus = 'received' | 'paused' | 'fixed' | 'noChange'
@@ -223,10 +225,11 @@ export interface TranslationReport {
   id: string
   trace: string
   rx: string
-  /** The line the pharmacist picked, or the whole label, or not sure. */
-  line: string
+  /** The line keys the pharmacist checked (every line: the whole label). */
+  lines: string[]
   lineEnglish: string
-  phraseId: string | null
+  /** The sentences those lines printed. */
+  phraseIds: string[]
   type: IssueType
   noticedBy: NoticedBy
   taken: Taken | null

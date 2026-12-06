@@ -17,6 +17,8 @@
   --accent-paneltitle: #4b286d;
   --accent-warning: #c12335;
   --accent-ok: #00a94f;
+  /* Green as text on light surfaces (tags, status): darkened for WCAG AA 4.5:1 (report p. 21). */
+  --accent-ok-text: #00843f;
   --accent-focus: #00ffff;
   --accent-highlight: #ffff00;
   --accent-select: #0078d7;

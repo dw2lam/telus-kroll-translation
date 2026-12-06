@@ -3,8 +3,10 @@ import { type Details, patientName, RX } from '@/data/demo'
 import { languageByCode } from '@/data/languages'
 import type { LanguageCode } from '@/data/types'
 import { Btn, Field, FKeyBar, Label, MenuBar, pharmacistInitials, StatusBar } from '@/kroll/primitives'
-import { fillDose, forForm, parseSigCode } from '@/data/phrasebook'
-import { krollSigText, type LearnedMatch } from './state'
+import { parseSigCode } from '@/data/phrasebook'
+import type { MatchType } from '@/data/audit'
+import { krollSigText } from './state'
+import { VerifiedBadge } from './TranslatedSigDialog'
 import drugCapsules from '@/assets/drug-capsules.svg'
 import { inchesOf, suggestVial, type VialId, VIALS, vialById } from '@/labels/vials'
 
@@ -14,9 +16,13 @@ interface Props {
   onEdit: (changes: Partial<Details>) => void
   sigInput: string
   translated: string | null
-  /** The sig was matched on an earlier fill: shown here instead of the pop-up. */
-  remembered: LearnedMatch | null
-  onForget: () => void
+  /**
+   * How the translation was matched: exact, a closest standard instruction the pharmacist accepted,
+   * or one matched on an earlier fill. `english` is the standard instruction it translates.
+   */
+  match: { kind: MatchType; english: string; confirmedBy?: string; confirmedOn?: string } | null
+  /** ✕ beside the translation, or Ctrl+Z: back one step. */
+  onClear: () => void
   dialogOpen: boolean
   onSig: (sig: string) => void
   onSubmit: () => void
@@ -55,7 +61,7 @@ function VialField({ vial, suggested, onVial }: { vial: VialId | null; suggested
 }
 
 /** F12 Fill Rx (Figma B3 / B5 / B6), the screen the Translated Sig pop-up opens over. */
-export function FillRxScreen({ language, details, onEdit, sigInput, translated, remembered, onForget, dialogOpen, onSig, onSubmit, onPatient, onFill, onPreview, onRequests, vial, onVial }: Props) {
+export function FillRxScreen({ language, details, onEdit, sigInput, translated, match, onClear, dialogOpen, onSig, onSubmit, onPatient, onFill, onPreview, onRequests, vial, onVial }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const lang = languageByCode(language)
   const sigText = krollSigText(sigInput)
@@ -185,25 +191,25 @@ export function FillRxScreen({ language, details, onEdit, sigInput, translated, 
           <div className="k-row"><Label width={74}>Route of Admin</Label><Field value="Oral" grow caret /></div>
           <div className="k-row"><Label width={74}>Dosage Form</Label><Field value={form === 'tablet' ? 'Tablet' : 'Capsule'} grow caret /></div>
           {translated && (
-            <>
-              <span style={{ marginTop: 14 }}>Translated</span>
-              <div className="k-sigtext" lang={language} dir={lang.rtl ? 'rtl' : 'ltr'} data-testid="translated-sig">
-                <b>{translated}</b>
+            <div data-testid={match?.kind === 'remembered' ? 'remembered-match' : match?.kind === 'exact' ? 'exact-match' : 'confirmed-match'}>
+              <div className="k-trans-head">
+                <span>{lang.name}</span>
+                <VerifiedBadge />
               </div>
-              {remembered && (
-                <div className="k-remembered" data-testid="remembered-match">
-                  <span className="k-remembered-head">
-                    <span className="k-badge is-ok">Matched before</span>
-                    <span>Standard English</span>
-                  </span>
-                  <b data-testid="remembered-english">{fillDose(forForm(remembered.sig.english, remembered.form), remembered.dose)}</b>
-                  <span className="k-hint">
-                    {remembered.confirmedBy} confirmed this match on {remembered.confirmedOn}, so there's nothing to confirm. F12 prints.{' '}
-                    <button type="button" className="k-linkbtn" onClick={onForget} data-testid="btn-forget-match">Not this one? Match again</button>
-                  </span>
+              <div className="k-trans-row">
+                <div className="k-sigtext" lang={language} dir={lang.rtl ? 'rtl' : 'ltr'} data-testid="translated-sig">
+                  <b>{translated}</b>
                 </div>
+                <button type="button" className="k-trans-clear" onClick={onClear} title="Remove translation (Ctrl+Z)" aria-label="Remove translation" data-testid="btn-clear-translation">✕</button>
+              </div>
+              {match && match.kind !== 'exact' && <span className="k-trans-std" data-testid="standard-english">{match.english}</span>}
+              {match?.kind === 'remembered' && (
+                <span className="k-trans-std" data-testid="remembered-note">
+                  {`Remembered match. Confirmed by ${match.confirmedBy} on ${match.confirmedOn}. `}
+                  <button type="button" className="k-linkbtn" onClick={onClear} data-testid="btn-review-match">Review</button>
+                </span>
               )}
-            </>
+            </div>
           )}
         </div>
         <div className="k-panel k-form k-form-dispense">

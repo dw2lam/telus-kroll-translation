@@ -15,6 +15,7 @@ export function shortTime(iso: string): string {
 export function outcomeOf(e: AuditEntry): string {
   if (e.corrects) return e.match === 'english-only' ? 'English-only reprint' : 'Corrected reprint'
   if (e.match === 'english-only') return 'English only'
+  if (e.match === 'directions-english') return 'Translated · directions in English'
   return e.linesInEnglish.length ? 'Translated · some lines English' : 'Translated'
 }
 
@@ -52,7 +53,7 @@ export function RxHistoryDialog({ state, dispatch }: { state: FlowState; dispatc
           <Pair k="Printed" v={shortTime(selected.printedAt)} />
           <Pair k="User" v={selected.user} />
           <Pair k="Patient" v={selected.patient} />
-          <Pair k="Sig typed" v={selected.sigTyped} />
+          <Pair k="Instruction entered" v={selected.sigTyped} />
           <Pair k="Match" v={selected.match} />
           <Pair k="Language" v={`${languageByCode(selected.language).name} (${selected.script})`} />
           <Pair k="Library" v={selected.libraryVersion} />
@@ -129,7 +130,6 @@ export function RxHistoryDialog({ state, dispatch }: { state: FlowState; dispatc
           </tbody>
         </table>
       )}
-      <span className="k-hint">Patients can read the Rx number from their label when they call. Select a print to see its entry or report an issue.</span>
     </KDialog>
   )
 }

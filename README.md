@@ -1,15 +1,15 @@
 # Telus Kroll Translation Demo — translated prescription labels for TELUS Health Kroll
 
-A clickable demo of the **GBDA 402 capstone** concept for TELUS Health **Kroll**. The pharmacist records the patient's language, fills an Rx, and confirms a translated sig. Kroll then prints a **two-panel peel label** (Figma "C3 - Revision Final"): Kroll's English label on the front with the auxiliary warnings down the side, and underneath, the directions and the same numbered warnings in the patient's language. The layout is drawn for the 16 dram vial and scales to the vial picked. A 3D printer prints it onto a pill vial.
+A clickable demo of the **GBDA 402 capstone** concept for TELUS Health **Kroll**. The pharmacist records the patient's language, fills an Rx, and Kroll shows the verified translation of the sig on Fill Rx. F12 then prints a **two-panel peel label** (Figma "C3 - Revision Final"): Kroll's English label on the front with the auxiliary warnings down the side, and underneath, the directions and the same numbered warnings in the patient's language. The layout is drawn for the 16 dram vial and scales to the vial picked. A 3D printer prints it onto a pill vial.
 
-It also covers what happens when things go wrong: a language that isn't supported yet, a sig with no verified sentence, a translation reported as wrong before or after printing, TELUS pausing a sentence once its translators confirm a report, and the audit log that proves what printed.
+It also covers what happens when things go wrong: a language that isn't supported yet, an instruction with no standard translation, a translation reported as wrong before or after printing, TELUS pausing a reported sentence while its translators re-check it, and the audit log that proves what printed.
 
 It runs on **macOS and Windows**.
 
 > [!IMPORTANT]
 > **Demo only. This is not a translation engine.** Every non-English sentence was written by the team, and all of it is illustrative and unverified. The app never composes or machine-translates text; it only picks one of those whole sentences. A real, verified translation platform plugs in at a single interface (see [Translation provider](#translation-provider)).
 
-![Exact match — Translated Sig pop-up over F12 Fill Rx](docs/screenshots/02-exact-match.jpg)
+![Exact match shown on F12 Fill Rx](docs/screenshots/02-exact-match.jpg)
 
 ## Download
 
@@ -44,30 +44,27 @@ Releases hold only the installers, no update feeds: the app reads the latest rel
 
 The screens are rebuilt from the team's Figma file *GBDA 402 Capstone*: section **B · New flow — translated sig** and section **C · Labels — printed output**.
 
-| Step | Screen |
-|---|---|
-The demo patient is **Ms. Mei Leung**, the team's primary persona: 74, Markham, reads Chinese (Simplified). **Mrs. Parvin Farahani**, mother of the secondary persona Sara Farahani, reads Persian, which isn't translatable at rollout.
+The demo patient is **Ms. Mei Leung**, the team's primary persona: 72, Markham, speaks Mandarin and reads Chinese (Simplified). **Mrs. Parvin Farahani**, mother of the secondary persona Sara Farahani, reads Persian, which isn't translatable at rollout.
 
 | Step | Screen |
 |---|---|
 | 1. **F3 Patient**: record the patient's language. Languages with verified sigs show *(Translation Available)*. | ![F3 Patient language list](docs/screenshots/01-patient-language.jpg) |
-| 2. **F12 Fill Rx**: type a sig code (`DAILY`, `1C PO BID`, `2 CAP PO QHS`) or free text and press ↵. The **Translated Sig** pop-up shows the verified sentence and where it came from. The pharmacist confirms the English; the translation's accuracy is the verified library's. | ![Exact match](docs/screenshots/02-exact-match.jpg) |
-| 3. Free text that isn't exact goes **Closest → Not this one → Top 5 → None of these → Phrasing guide → None of these fit → Can't translate**: English label only, with a translation request logged. | ![Top 5 candidates](docs/screenshots/04-top-five.jpg) |
-| 3a. **Matched before:** once free text has been matched by hand (Closest or Top 5) and printed, Kroll remembers it for this pharmacy. Typing the same sig again skips the pop-up: Fill Rx shows the standard English and the translation, and **F12** prints. **Not this one? Match again** forgets it and reopens the pop-up. The audit entry records `remembered` and the print where it was first confirmed. | |
-| 4. **Preview labels** before printing, or print straight away: a 3D printer feeds both panels onto an amber vial, and **Peel panel 1** reveals the patient's language underneath. Each translated label carries a **trace code**. | ![3D printer and vial, panel peeled](docs/screenshots/05-print-3d-peeled.jpg) |
-| 5. With **3D print view** off, or via the **Labels** menu, **Labels F2** or **Ctrl/⌘+L**, the labels open inside Kroll with the **translation record** saved to the Rx history. **Save label PDF** prints them at the vial's label size. The **Vial** field on Fill Rx picks the size (6 to 60 dram); Kroll suggests one from the quantity. | ![Ms. Leung's English and Chinese labels inside Kroll](docs/screenshots/09-mrs-leung-label.jpg) |
+| 2. **F12 Fill Rx**: type a sig code (`DAILY`, `1C PO BID`, `2 CAP PO QHS`) or free text and press ↵. An **exact match** opens no pop-up: Fill Rx shows the verified translation with a **Verified** badge (its tooltip says who answers for what), and **F12** prints, as for any Rx. **✕** beside the translation, or **Ctrl/⌘+Z**, takes it off. | ![Exact match](docs/screenshots/02-exact-match.jpg) |
+| 3. Free text that isn't exact opens the **closest standard instruction** with its verified translation. **✓ Use this instruction** puts it on Fill Rx (✕ or Ctrl/⌘+Z undoes it). **✗ Not this one** goes to **No standard instruction**: the directions print in English, the warnings stay translated, and a translation request goes through Kroll's existing support channel. | ![Closest standard instruction](docs/screenshots/03-closest-match.jpg) |
+| 3a. **Matched before:** once free text has been matched to a standard instruction and printed, Kroll remembers it for this pharmacy. Typing it again skips the pop-up: Fill Rx shows the standard instruction and the translation, and **F12** prints. **✕** forgets it and reopens the pop-up. The audit entry records `remembered` and the print where it was first confirmed. | |
+| 4. **F12 prints with no confirmation pop-up**, as Kroll does today: the status bar says the labels printed, and the translation record is saved to **Rx History**. With **3D print view** on, a 3D printer feeds both panels onto an amber vial, and **Peel panel 1** reveals the patient's language underneath. Each translated label carries a **trace code**. | ![3D printer and vial, panel peeled](docs/screenshots/05-print-3d-peeled.jpg) |
+| 5. **Labels F2**, the **Labels** menu or **Ctrl/⌘+L** previews the labels before printing (Kroll's *Preview Label Printing Action*). **Save label PDF** prints them at the vial's label size. The **Vial** field on Fill Rx picks the size (6 to 60 dram); Kroll suggests one from the quantity. | ![Ms. Leung's English and Chinese labels inside Kroll](docs/screenshots/09-mrs-leung-label.jpg) |
 
-The Translated Sig pop-up has seven states:
+What the pharmacist can meet:
 
-| State | Figma frame |
-|---|---|
-| Exact match | B4 |
-| Closest match | B7 |
-| Top 5 | B8 |
-| Phrasing guide | B9 |
-| Can't translate | B10 |
-| Captured, not yet translatable | B4t |
-| Paused (TELUS confirmed a reported problem and is fixing it) | E6 |
+| Outcome | Where | Figma frame |
+|---|---|---|
+| Exact match | Fill Rx, no pop-up | B4 |
+| Matched before | Fill Rx, no pop-up | — |
+| Closest standard instruction | Pop-up | B7 |
+| No standard instruction (directions print in English) | Pop-up | B10 |
+| Captured, not yet translatable | Pop-up | B4t |
+| Paused (TELUS paused the sentence after a report; directions print in English) | Pop-up | E6 |
 
 ## Edge cases: reporting and the audit log
 
@@ -75,16 +72,16 @@ Two PRDs drive the error cases. Everything works in free play as well as in the 
 
 **Reporting a translation issue.** Report from the label preview before printing, from a printed label, from **Rx → Rx History**, or with **Utilities → Report a translation issue…** when a patient calls and reads out the Rx number.
 
-- The pharmacist picks the faulty line by its **standard English**, never a phrase ID, and says what's wrong, who noticed, and whether the medication was taken.
+- The pharmacist **checks** the faulty lines by their **standard English**, never a phrase ID (or **All lines**), and says what's wrong, who noticed, and whether the medication was taken.
 - **Severity is computed, not chosen:** changes the meaning or missing information is 1, unreadable or unclear is 2, formatting only is 3, and a wrong English phrase is a pharmacy error that pauses nothing.
 - **Any translated line can be flagged:** the directions, each numbered warning, or the headings.
-- **Before printing:** flagged headings print in English. If it's the dosing directions, no translated label prints at all.
-- **After printing:** a corrected or English-only reprint, a prompt to contact the patient if the medication was taken, and the AIMS incident-reporting reminder.
-- **A report never pauses a sentence by itself.** It goes to TELUS; only when both translators confirm the problem does TELUS pause it for every pharmacy. Each pharmacy then gets a callback list built from its own log; TELUS never sees it.
+- **Before printing:** the checked lines print in English and the rest stays translated, the directions included (report p. 9). Every line checked prints English only.
+- **After printing:** a corrected reprint (checked lines in English) or an English-only reprint, a prompt to contact the patient if the medication was taken, and the AIMS incident-reporting reminder.
+- **Report p. 9 order:** a severity 1 report pauses the sentence for every pharmacy within hours; both TELUS translators re-check it within one business day; the fix ships in the next Kroll update. Severity 2 and 3 reports pause nothing. Each pharmacy gets a callback list built from its own log; TELUS never sees it.
 
 | | |
 |---|---|
-| ![Line picker](docs/screenshots/10-report-line-picker.jpg) | ![Computed severity](docs/screenshots/11-report-severity.jpg) |
+| ![Line checkboxes](docs/screenshots/10-report-line-picker.jpg) | ![Computed severity](docs/screenshots/11-report-severity.jpg) |
 | ![Paused sentence and callback list](docs/screenshots/14-paused-callback-list.jpg) | ![Audit entry verified against its receipt](docs/screenshots/12-audit-entry.jpg) |
 
 **Audit log.** Every print is logged in the pharmacy's Kroll with a random trace code, the phrases and library version used, who confirmed it, and a **fingerprint**. Entries are never edited; a correction is a new entry. Each translated print sends TELUS a **print receipt** with no patient information, queued while the pharmacy is offline. In a dispute, **Rx History → View entry** verifies the entry against its receipt and exports it as JSON.
@@ -96,7 +93,7 @@ Presenter controls live in a sidebar on the right. None of it is part of Kroll. 
 - **Scenarios:** the main demo and nine edge cases. **▶ Walkthrough** takes you through one step at a time, with notes, and rings the control each step is about; do the step from the sidebar or in Kroll yourself. **Load only** fills Kroll in for that scenario and leaves the clicking to you. **PageDown / PageUp** step forward and back, so a presentation clicker works.
   1. Basic: sig code → labels (Ms. Leung, `1C PO BID`)
   2. Language not supported yet (Mrs. Farahani, Persian)
-  3. No verified sentence fits (`1 CAP DAILY FOR ANEMIA`)
+  3. No standard instruction fits (`1 CAP DAILY FOR ANEMIA`)
   4. Technician flags a line before printing
   5. Dosing directions flagged
   6. Family calls days later (Rx 1000048)
@@ -104,9 +101,9 @@ Presenter controls live in a sidebar on the right. None of it is part of Kroll. 
   8. TELUS ships the fix
   9. Wrong English phrase picked
   10. Offline, then a dispute
-- **Simulate the network:** TELUS confirms another pharmacy's report, TELUS ships the fix, and the pharmacy going offline.
+- **Simulate the network:** another pharmacy reports a sentence (TELUS pauses it), TELUS ships the fix, and the pharmacy going offline.
 - **Controls:** 3D print view, Magnifier (zooms around the pointer, **⇧⌘M**), Cheat sheet, Undo edits, Start over, and Kroll size (**⌘+ / ⌘− / ⌘0**).
-- **Cheat sheet** (or **F1**) opens in its own window, in three tabs. **Learn sig codes** is a short lesson (what a sig is, reading one left to right, the Latin pieces, how codes stack, why codes translate exactly, what to watch out for) with a live **sig decoder** beside it that breaks any sig into its pieces and shows both label panels, and a practice quiz. **Code reference** lists every code with its meaning, its Latin, the English Kroll prints and the Chinese and Hindi. **Demo guide** has each pop-up state with a live example, how to reach every edge case, the reporting tools and the keys. Search filters the codes; a phrase with no code can be tried as free text. Click anything to run it in Kroll; **Save as PDF** for a printable copy.
+- **Cheat sheet** (or **F1**) opens in its own window, in three tabs. **Learn sig codes** is a short lesson (what a sig is, reading one left to right, the Latin pieces, how codes stack, why codes translate exactly, what to watch out for) with a live **sig decoder** beside it that breaks any sig into its pieces and shows both label panels, and a practice quiz. **Code reference** lists every code with its meaning, its Latin, the English Kroll prints and the Chinese and Hindi. **Demo guide** has each translation outcome with a live example, how to reach every edge case, the reporting tools and the keys. Search filters the codes; a phrase with no code can be tried as free text. Click anything to run it in Kroll; **Save as PDF** for a printable copy.
 
 | | |
 |---|---|
@@ -120,6 +117,7 @@ Presenter controls live in a sidebar on the right. None of it is part of Kroll. 
 |---|---|
 | ↵ | Translate the sig |
 | F3 / F12 | Patient / Fill Rx (F12 again prints) |
+| Ctrl/⌘ + Z | Undo the translation step (the instruction used, or Not this one) |
 | Ctrl/⌘ + L | Preview labels inside Kroll |
 | F1 | Cheat sheet |
 | Ctrl/⌘ + , | Show or hide the presenter sidebar |
@@ -142,8 +140,8 @@ Patient, doctor, drug, quantity and refill fields on F3 Patient and F12 Fill Rx 
 **Languages:**
 
 - **Chinese (Simplified):** every code above. Three are the team's wording; the rest (`CHINESE_LIBRARY` in the phrasebook) were written in the same style and still need a certified translator's review.
-- **Hindi:** every code above; sentences the team didn't write are in `DRAFTS` and marked **Draft** on the cheat sheet. Only the exact code reaches a draft; free text never does.
-- **French, Arabic, Chinese (Traditional), Persian (Farsi), Punjabi, Spanish, Tagalog, Urdu:** recorded on the patient but not yet translatable. A code with no sentence for the patient's language or dose goes straight to the phrasing guide, which is the correct, safe behaviour. To add a sentence, put it in [`src/renderer/src/data/phrasebook.ts`](src/renderer/src/data/phrasebook.ts). The app and the cheat sheet pick it up.
+- **Hindi:** every code above, in the reviewed library (`HINDI_LIBRARY` in the phrasebook). There are no draft sentences in the app.
+- **French, Arabic, Chinese (Traditional), Persian (Farsi), Punjabi, Spanish, Tagalog, Urdu:** recorded on the patient but not yet translatable. An instruction with no sentence for the patient's language or dose prints its directions in English, which is the correct, safe behaviour. To add a sentence, put it in [`src/renderer/src/data/phrasebook.ts`](src/renderer/src/data/phrasebook.ts). The app and the cheat sheet pick it up.
 
 ## Translation provider
 
@@ -151,8 +149,8 @@ Patient, doctor, drug, quantity and refill fields on F3 Patient and F12 Fill Rx 
 
 ```ts
 interface TranslationProvider {
-  translate(sig: string, language: Language): TranslationResult   // the pop-up state
-  phrasingGuide(language: Language): VerifiedSig[]                 // every verified sig for the language
+  translate(sig: string, language: Language): TranslationResult   // exact, closest, or none
+  phrasingGuide(language: Language): VerifiedSig[]                 // every standard instruction for the language
   render(sig: VerifiedSig, language: Language, dose: string): string | null
 }
 ```
@@ -197,7 +195,7 @@ Both platforms build on a Mac; no Wine is needed.
 src/main/        Electron main: window, menu, offscreen label rendering, PDF export
 src/preload/     window.kroll bridge (context-isolated, sandboxed)
 src/renderer/    React app
-  flow/          F3 Patient, F12 Fill Rx, Translated Sig pop-up, label preview, flow state
+  flow/          F3 Patient, F12 Fill Rx, translation pop-ups, label preview, flow state
   labels/        panel 1 / panel 2 label layouts + the offscreen render page
   print/         Print view + the three.js printer → vial scene
   cheatsheet/    the live cheat sheet

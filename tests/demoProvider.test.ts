@@ -26,7 +26,7 @@ describe('demo provider', () => {
     expect(r.candidate.sig.code).toBe('QHS PRN')
     expect(Math.round(r.candidate.confidence * 100)).toBe(88)
     expect(r.readAs).toBe('take 1 capsule at bedtime as needed for dizziness')
-    expect(r.others.map((c) => c.sig.code)).toEqual(['QHS', 'DAILY PRN', 'QHS PRN SLP', 'PRN'])
+    expect(r.others.map((c) => c.sig.code)).toEqual(['QHS', 'DAILY PRN', 'Q4-6H PRN', 'QHS PRN SLP'])
   })
 
   it('reads "twice daily" as BID, not DAILY', () => {
@@ -42,12 +42,12 @@ describe('demo provider', () => {
     for (const code of ['ar', 'pa', 'zh-Hant'] as const) expect(provider.translate('DAILY', languageByCode(code)).kind).toBe('notYetTranslatable')
   })
 
-  it('knows the wider Kroll code list, and sends untranslated codes to the phrasing guide', () => {
+  it('knows the wider Kroll code list, written as a code or in words', () => {
     expect(provider.translate('QID', hindi).kind).toBe('exact')
     expect(provider.translate('QAM', hindi).kind).toBe('exact')
     expect(provider.translate('BID', languageByCode('zh-Hans')).kind).toBe('exact')
     const r = provider.translate('take 1 capsule every 4 to 6 hours as needed', hindi)
-    expect(r.kind).not.toBe('exact')
+    expect(r.kind === 'exact' && r.candidate.sig.code).toBe('Q4-6H PRN')
   })
 
   it('reads real codes written out in full, in every translated language', () => {
@@ -64,10 +64,10 @@ describe('demo provider', () => {
     expect(provider.translate('1 CAP PO HS', hindi).kind).toBe('exact')
   })
 
-  it('never offers an unverified draft for free text', () => {
-    const guide = provider.phrasingGuide(hindi).map((s) => s.code)
-    expect(guide).not.toContain('QAM')
-    expect(provider.translate('take 1 capsule every morning', hindi).kind).not.toBe('exact')
+  it('has no draft sentences: every Hindi sentence is in the reviewed library', () => {
+    expect(PHRASEBOOK.some((s) => 'drafts' in s)).toBe(false)
+    expect(provider.phrasingGuide(hindi)).toHaveLength(Object.keys(KROLL_EXPANSIONS).length)
+    expect(provider.translate('take 1 capsule every morning', hindi).kind).toBe('exact')
   })
 
   it('has a Chinese (Simplified) sentence for every Kroll code', () => {

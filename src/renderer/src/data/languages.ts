@@ -2,8 +2,7 @@ import type { Language, LanguageCode } from './types'
 
 // Kroll's Language list, in its order (Figma B1). Kroll records any of them, but the demo
 // only translates Hindi and Chinese (Simplified). Chinese label strings come from the
-// Figma C3 labels; Hindi's come from the earlier C2 designs, and its `expiry` word is the
-// team's draft. All are illustrative, not verified. Values stay in English (see Panel2):
+// Figma C3 labels; Hindi's come from the earlier C2 designs. Values stay in English (see Panel2):
 // drug, patient and prescriber names and Rx numbers can't be translated under DPRA s. 156(3).
 export const LANGUAGES: Language[] = [
   { code: 'en', name: 'English', rtl: false },

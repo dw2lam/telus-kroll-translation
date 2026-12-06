@@ -3,16 +3,9 @@ import type { Details } from '@/data/demo'
 import { hasTranslation, LANGUAGES, languageByCode } from '@/data/languages'
 import type { LanguageCode } from '@/data/types'
 import { Btn, Field, FKeyBar, Label, MenuBar, StatusBar } from '@/kroll/primitives'
-import patientPhoto from '@/assets/patient-photo.svg'
-import farahaniPhoto from '@/assets/patient-farahani.jpg'
-import leungPhoto from '@/assets/patient-leung.jpg'
-import type { PersonaId } from '@/data/demo'
-
-/** Photos on file, by patient. */
-const PHOTO_FILES: Record<PersonaId, string> = { leung: leungPhoto, farahani: farahaniPhoto }
 
 /** F3 Patient (Figma B1 / B2): where the patient's language is captured. */
-export function PatientScreen({ language, details, onEdit, onLanguage, onOk, onNewRx, onRequests, photo }: {
+export function PatientScreen({ language, details, onEdit, onLanguage, onOk, onNewRx, onRequests }: {
   language: LanguageCode
   details: Details
   onEdit: (changes: Partial<Details>) => void
@@ -20,8 +13,6 @@ export function PatientScreen({ language, details, onEdit, onLanguage, onOk, onN
   onOk: () => void
   onNewRx: () => void
   onRequests: () => void
-  /** Whose photo is on file. */
-  photo: PersonaId
 }) {
   const edit = (key: keyof Details) => ({ value: details[key], onEdit: (value: string) => onEdit({ [key]: value }), testId: `edit-${key}` })
   const [open, setOpen] = useState(false)
@@ -134,7 +125,8 @@ export function PatientScreen({ language, details, onEdit, onLanguage, onOk, onN
             <div className="k-row"><Label width={48}>PHN</Label><Field {...edit('phn')} width={110} h17 caret /></div>
           </div>
           <div className="k-col" style={{ flex: 1, alignItems: 'center', gap: 6 }}>
-            <div className="k-photo"><img src={PHOTO_FILES[photo] ?? patientPhoto} width={140} height={92} alt={`Photo of ${details.firstName} ${details.lastName}`} /></div>
+            {/* Kroll's Load Patient Image slot (Kroll Windows 10 User Manual, p. 31): filled only if staff scan a photo in, so usually empty. */}
+            <div className="k-photo" aria-label="Patient image: none loaded" data-testid="patient-image" />
             <div className="k-row" style={{ width: 'auto' }}>
               <Btn width={52}>Load</Btn>
               <Btn width={52}>Delete</Btn>

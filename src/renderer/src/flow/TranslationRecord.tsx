@@ -12,7 +12,7 @@ export function TranslationRecord({ record, variant }: { record: Record | null; 
     return (
       <div className={cls} data-testid="translation-record">
         <span className="k-record-title">Translation record</span>
-        <span className="k-record-grid">English label only · Translation request {record.id} logged</span>
+        <span className="k-record-grid">{record.directionsInEnglish ? 'Directions printed in English, warnings translated' : 'English label only'} · Translation request {record.id} logged</span>
       </div>
     )
   }

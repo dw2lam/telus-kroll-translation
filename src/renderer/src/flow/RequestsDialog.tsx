@@ -9,11 +9,10 @@ export function RequestsDialog({ requests, onClose }: { requests: TranslationReq
   return (
     <KDialog title="Translation requests" onClose={onClose} width={640} testId="dialog-requests"
       footer={<DButton primary onClick={onClose} testId="btn-requests-close">✓ Done</DButton>}>
-      <span className="k-dnote">Requests go to the translation library team. Most-requested languages and sigs are verified first.</span>
       <table className="k-table">
         <thead>
           <tr>
-            {['Request', 'Language', 'Sig entered', 'Rx', 'Logged', 'Status'].map((h) => <th key={h}>{h}</th>)}
+            {['Request', 'Language', 'Instruction', 'Rx', 'Logged', 'Status'].map((h) => <th key={h}>{h}</th>)}
           </tr>
         </thead>
         <tbody>

@@ -18,8 +18,8 @@ const EXPIRY = new Date(TODAY.getFullYear() + 1, TODAY.getMonth(), TODAY.getDate
 
 /** The prescription on screen in every Figma frame. */
 /**
- * Ms. Mei Leung, the team's primary persona (Figma "Primary user persona 1"): 74, retired, lives in
- * Markham, speaks Cantonese with limited English and reads Simplified Chinese. The phone number is
+ * Ms. Mei Leung, the team's primary persona (Figma "Primary user persona 1"): 72, retired, lives in
+ * Markham, speaks Mandarin with limited English and reads Simplified Chinese. The phone number is
  * fictional (555-01xx is reserved for fiction).
  */
 export const PATIENT = {
@@ -32,8 +32,8 @@ export const PATIENT = {
   email: 'mei.leung@email.com',
   phone: '(437) 555-0142',
   phoneLabel: 'Home',
-  birthdate: '03/14/1952',
-  age: '74 years',
+  birthdate: '03/14/1954',
+  age: '72 years',
   gender: 'Female',
   height: `5' 1"`,
   weight: '115',
@@ -147,7 +147,7 @@ export const patientName = (d: Details): string => (d.firstName ? `${d.lastName}
 /**
  * RX.warnings in the patient's language, in the same order, for the under-panel (Figma "C3 -
  * Revision Final"). A language without an entry prints its warnings in English. Chinese is the
- * team's Simplified wording, as on the Figma label; Hindi is the team's draft. Neither is verified.
+ * team's Simplified wording, as on the Figma label; Hindi is the team's wording.
  */
 export const RX_WARNINGS: Partial<Record<LanguageCode, string[]>> = {
   hi: [
@@ -226,7 +226,7 @@ export interface TranslationRequest {
 export const daysAgo = (n: number): string => krollDate(new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate() - n))
 
 /** A request for a whole language (none of its sigs are verified yet), in the queue's Sig column. */
-export const WHOLE_LANGUAGE = 'Whole language (no sigs yet)'
+export const WHOLE_LANGUAGE = 'Whole language'
 
 export const SEED_REQUESTS: TranslationRequest[] = [
   { id: 'TR-0039', language: 'Punjabi', sig: WHOLE_LANGUAGE, rx: '1000047', logged: daysAgo(7), status: 'Pending' },

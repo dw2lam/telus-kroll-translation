@@ -11,19 +11,21 @@ export const LAUNCH: LanguageCode[] = ['zh-Hans', 'hi']
 export type Outcome = TranslationResult['kind'] | 'paused' | 'remembered'
 export type Tone = 'ok' | 'near' | 'guide' | 'stop'
 
-/** Each Translated Sig pop-up, in the order a pharmacist can meet them. */
+/** Each translation outcome, in the order a pharmacist can meet them. */
 export const OUTCOMES: { kind: Outcome; label: string; frame: string; tone: Tone; meaning: string; via?: string }[] = [
-  { kind: 'exact', label: 'Exact match', frame: 'B4', tone: 'ok', meaning: 'A verified sentence for the sig. Confirm the English and print both labels.' },
-  { kind: 'closest', label: 'Closest match', frame: 'B7', tone: 'near', meaning: 'Free text close to a verified sentence. Use it only if it says the same thing.' },
-  { kind: 'candidates', label: 'Top 5', frame: 'B8', tone: 'near', meaning: 'Other verified sentences, ranked by fit.', via: 'Closest → Not this one' },
-  { kind: 'noVerified', label: 'Phrasing guide', frame: 'B9', tone: 'guide', meaning: 'Codes that do translate, to reword the sig.', via: 'Top 5 → None of these' },
-  { kind: 'cannotTranslate', label: 'Can’t translate', frame: 'B10', tone: 'stop', meaning: 'Nothing verified fits. English label, and a translation request is logged.' },
+  { kind: 'exact', label: 'Exact match', frame: 'Fill Rx', tone: 'ok', meaning: 'A verified sentence for the sig code. No pop-up: Fill Rx shows it, and F12 prints both labels.' },
+  { kind: 'closest', label: 'Closest standard instruction', frame: 'B7', tone: 'near', meaning: 'Free text close to a standard instruction. Use it only if it gives the same directions. Ctrl+Z undoes it.' },
+  { kind: 'cannotTranslate', label: 'No standard instruction', frame: 'B10', tone: 'stop', meaning: 'Nothing standard fits. The directions print in English, the warnings stay translated, and a translation request is logged.', via: 'Closest → Not this one' },
   { kind: 'notYetTranslatable', label: 'Not yet translatable', frame: 'B4t', tone: 'stop', meaning: 'The patient’s language has no verified sentences yet.' },
-  { kind: 'remembered', label: 'Matched before', frame: 'Fill Rx', tone: 'ok', meaning: 'Free text this pharmacy matched and printed before. No pop-up: the standard English shows on Fill Rx, and F12 prints.' },
-  { kind: 'paused', label: 'Paused', frame: 'E6', tone: 'stop', meaning: 'TELUS paused the sentence after its translators confirmed a report. English until the fix ships.', via: 'Simulate → TELUS confirms another pharmacy’s report, then 1C PO BID' },
+  { kind: 'remembered', label: 'Matched before', frame: 'Fill Rx', tone: 'ok', meaning: 'Free text this pharmacy matched and printed before. No pop-up: it shows on Fill Rx, and F12 prints.' },
+  { kind: 'paused', label: 'Paused', frame: 'E6', tone: 'stop', meaning: 'TELUS paused the sentence after a report while its translators re-check it. The directions print in English until the fix ships.', via: 'Simulate → Another pharmacy reports a sentence, then 1C PO BID' },
 ]
 
-export const outcome = (kind: Outcome) => OUTCOMES.find((o) => o.kind === kind)!
+/** Kroll offers one closest instruction, never a list; with none close enough, there's no standard instruction. */
+export const outcome = (kind: Outcome) => {
+  const shown = kind === 'candidates' ? 'closest' : kind === 'noVerified' ? 'cannotTranslate' : kind
+  return OUTCOMES.find((o) => o.kind === shown)!
+}
 
 /** Codes grouped by what they mean, so lists scan by intent rather than alphabet. */
 export const GROUPS: { title: string; codes: string[] }[] = [
@@ -45,5 +47,4 @@ export function groupedCodes(): { title: string; sigs: VerifiedSig[] }[] {
 export const sentence = (sig: VerifiedSig, language: LanguageCode, dose = '1', form: 'capsule' | 'tablet' = 'capsule'): string =>
   provider.render(sig, languageByCode(language), dose, form) ?? '—'
 export const english = (sig: VerifiedSig): string => fillDose(KROLL_EXPANSIONS[sig.code] ?? sig.english.toUpperCase(), '1')
-export const isDraft = (sig: VerifiedSig, language: LanguageCode): boolean => !sig.translations[language] && !!sig.drafts?.[language]
 export const sigByCode = (code: string): VerifiedSig | undefined => PHRASEBOOK.find((s) => s.code === code)

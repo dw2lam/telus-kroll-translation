@@ -40,6 +40,7 @@
 .lbl-back-tag { font-size: 8px; }
 .lbl-back-body { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
 .lbl-back-directions { font-size: 18px; font-weight: 700; }
+.lbl-back-directions.is-english { font-size: 13px; }
 .lbl-gloss { font-size: 8px; color: var(--text-muted); }
 .lbl-divider { height: 1px; flex-shrink: 0; background: var(--border-field); }
 .lbl-back-warnings { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; font-size: 8.5px; line-height: 1.4; }

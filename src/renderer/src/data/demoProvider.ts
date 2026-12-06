@@ -138,7 +138,7 @@ export class DemoProvider implements TranslationProvider {
   }
 
   render(sig: VerifiedSig, language: Language, dose: string, form: DoseForm = 'capsule'): string | null {
-    const template = sig.translations[language.code] ?? sig.drafts?.[language.code]
+    const template = sig.translations[language.code]
     if (template === undefined) return null
     // Keep the ASCII dose upright inside right-to-left text.
     return fillDose(forForm(template, form), language.rtl ? `⁨${dose}⁩` : dose)

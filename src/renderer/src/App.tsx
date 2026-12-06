@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { SCENARIOS } from './data/demo'
+import { fillDose, forForm } from './data/phrasebook'
 import { Highlight } from './demo/Highlight'
 import { Icon, MOD, Presenter, type GuideProgress } from './demo/Presenter'
 import { stateAt, stepsFor, tourById } from './demo/tours'
@@ -220,17 +221,6 @@ export default function App() {
     if (guide) setGuide(null)
   }
 
-  // Once a translation is confirmed, it lands in the Rx (Figma B5) and the labels print.
-  useEffect(() => {
-    if (!state.confirmed || state.screen !== 'fill') return
-    // A remembered match shows on screen and prints on the pharmacist's go.
-    if (state.confirmed.match === 'remembered') return
-    if (state.preview) return
-    const timer = setTimeout(() => dispatch({ type: 'print', englishOnly: false, view: printView }), 1400)
-    return () => clearTimeout(timer)
-    // Only a newly confirmed translation prints; reopening a preview later must not.
-  }, [state.confirmed])
-
   const fillOrPrint = useCallback(() => {
     if (state.screen === 'patient') dispatch({ type: 'go', screen: 'fill' })
     else if (state.screen === 'fill' && !state.dialog) {
@@ -256,6 +246,10 @@ export default function App() {
       } else if (e.key === 'F12') {
         e.preventDefault()
         fillOrPrint()
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && state.screen === 'fill' && (state.confirmed || (state.dialog && state.undo))) {
+        // Undo the last translation step (the translation, or Not this one); otherwise the field's own undo.
+        e.preventDefault()
+        dispatch({ type: 'undo' })
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') {
         e.preventDefault()
         dispatch({ type: 'previewLabels' })
@@ -272,7 +266,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [fillOrPrint, state.dialog, state.preview, state.showRequests, presenter, guide, doStep, back, showPresenter])
+  }, [fillOrPrint, state.dialog, state.preview, state.showRequests, state.screen, state.confirmed, state.undo, presenter, guide, doStep, back, showPresenter])
 
   // The status bar's message clears itself after a few seconds.
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
@@ -281,7 +275,8 @@ export default function App() {
     const t = window.setTimeout(() => setStatusMessage(null), 4000)
     return () => window.clearTimeout(t)
   }, [statusMessage])
-  const status = useMemo(() => ({ message: statusMessage, notify: setStatusMessage }), [statusMessage])
+  // After printing, the status bar says so (Kroll prints with no confirmation).
+  const status = useMemo(() => ({ message: statusMessage ?? state.printed, ok: !statusMessage && state.printed !== null, notify: setStatusMessage }), [statusMessage, state.printed])
 
   const progress: GuideProgress | null = tour && guide ? { tour, steps, step: guide.step, ready } : null
 
@@ -334,7 +329,6 @@ export default function App() {
                   onOk={() => dispatch({ type: 'go', screen: 'fill' })}
                   onNewRx={() => dispatch({ type: 'go', screen: 'fill' })}
                   onRequests={() => dispatch({ type: 'openRequests' })}
-                  photo={state.persona}
                 />
               ) : (
                 <FillRxScreen
@@ -343,8 +337,8 @@ export default function App() {
                   onEdit={(changes) => dispatch({ type: 'edit', changes })}
                   sigInput={state.sigInput}
                   translated={state.confirmed?.text ?? null}
-                  remembered={state.confirmed?.learned ?? null}
-                  onForget={() => dispatch({ type: 'forgetMatch' })}
+                  match={state.confirmed ? { kind: state.confirmed.match, english: fillDose(forForm(state.confirmed.sig.english, state.confirmed.form), state.confirmed.dose), confirmedBy: state.confirmed.learned?.confirmedBy, confirmedOn: state.confirmed.learned?.confirmedOn } : null}
+                  onClear={() => dispatch({ type: 'undo' })}
                   dialogOpen={state.dialog !== null}
                   onSig={(sig) => dispatch({ type: 'setSig', sig })}
                   onSubmit={() => dispatch({ type: 'submitSig' })}
@@ -357,17 +351,13 @@ export default function App() {
                 />
               )}
               {state.dialog && (
-                <TranslatedSigDialog dialog={state.dialog} printView={printView} language={state.language} sigEntered={state.sigEntered} requestTranslation={state.requestTranslation} libraryVersion={state.libraryVersion} dispatch={dispatch} />
+                <TranslatedSigDialog dialog={state.dialog} printView={printView} language={state.language} sigEntered={state.sigEntered} requestTranslation={state.requestTranslation} dispatch={dispatch} />
               )}
               {state.preview && state.job && (
                 <LabelPreviewDialog
                   job={state.job}
-                  reason={state.preview}
-                  untranslated={state.language !== 'en' && !state.confirmed}
-                  show3d={show3d}
-                  onShow3d={() => dispatch({ type: 'show3d' })}
                   onClose={() => dispatch({ type: 'closePreview' })}
-                  onReport={() => dispatch({ type: 'startReport', origin: state.preview === 'requested' ? 'preview' : 'printed', trace: state.job!.trace })}
+                  onReport={() => dispatch({ type: 'startReport', origin: 'preview' })}
                   onPrint={() => dispatch({ type: 'print', englishOnly: false, view: printView })}
                 />
               )}
