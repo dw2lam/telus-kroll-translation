@@ -25,11 +25,11 @@ interface Seed {
 
 // Fixed trace codes for the seeded prints, so a presenter can read them out.
 const SEEDS: Seed[] = [
-  { trace: 'H4M-2QX', persona: 'leung', rx: '1000051', fill: 1, daysAgo: 56, sig: '1C PO BID', code: 'BID', language: 'zh-Hans', translated: true, version: 'v2026.10' },
-  { trace: 'P7C-9KD', persona: 'leung', rx: '1000051', fill: 2, daysAgo: 28, sig: '1C PO BID', code: 'BID', language: 'zh-Hans', translated: true, version: 'v2026.11' },
+  { trace: 'H4M-2QX', persona: 'leung', rx: '1000051', fill: 1, daysAgo: 33, sig: '1C PO BID', code: 'BID', language: 'zh-Hans', translated: true, version: 'v2026.10' },
+  { trace: 'P7C-9KD', persona: 'leung', rx: '1000051', fill: 2, daysAgo: 3, sig: '1C PO BID', code: 'BID', language: 'zh-Hans', translated: true, version: 'v2026.11' },
   { trace: 'W3R-6TB', persona: 'leung', rx: '1000048', fill: 1, daysAgo: 9, sig: 'DAILY CF', code: 'DAILY CF', language: 'zh-Hans', translated: true, version: 'v2026.11' },
   // Free text the pharmacist matched to "at bedtime as needed" from the closest pop-up. Typing it again reuses that match.
-  { trace: 'K6V-8MZ', persona: 'leung', rx: '1000046', fill: 1, daysAgo: 5, sig: '1 CAP QHS PRN DIZZINESS', code: 'QHS PRN', language: 'zh-Hans', translated: true, version: 'v2026.11', freeText: true },
+  { trace: 'K6V-8MZ', persona: 'leung', rx: '1000046', fill: 1, daysAgo: 3, sig: '1 CAP QHS PRN DIZZINESS', code: 'QHS PRN', language: 'zh-Hans', translated: true, version: 'v2026.11', freeText: true },
   { trace: 'F8N-4JA', persona: 'farahani', rx: '1000052', fill: 1, daysAgo: 30, sig: 'DAILY', code: 'DAILY', language: 'fa', translated: false, version: 'v2026.11' },
 ]
 

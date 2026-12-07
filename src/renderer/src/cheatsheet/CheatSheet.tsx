@@ -34,7 +34,7 @@ function exampleFor(kind: Outcome): { language: LanguageCode; sig: string } | nu
   if (kind === 'exact') return { language: DEMO_LANGUAGE, sig: 'DAILY' }
   if (kind === 'notYetTranslatable') return { language: 'fa', sig: 'DAILY' }
   if (kind === 'paused') return null
-  // Seeded: the pharmacy matched this one by hand five days ago.
+  // Seeded: the pharmacy matched this one by hand three days ago.
   if (kind === 'remembered') return { language: DEMO_LANGUAGE, sig: '1 CAP QHS PRN DIZZINESS' }
   const sig = FREE_TEXT.find((s) => provider.translate(s, demoLanguage).kind === kind)
   return sig ? { language: DEMO_LANGUAGE, sig } : null

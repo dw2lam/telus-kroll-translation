@@ -190,7 +190,7 @@
 .k-input:focus { background: var(--accent-focus); }
 .k-table.is-selectable tbody tr { cursor: pointer; }
 .k-table.is-selectable tbody tr:hover td { background: #f3f6fb; }
-.k-table tbody tr.is-selected td { background: var(--accent-select); color: #fff; }
+.k-table tbody tr.is-selected td, .k-table.is-selectable tbody tr.is-selected:hover td { background: var(--accent-select); color: #fff; }
 .k-table td.k-wrap { white-space: normal; }
 .k-entry-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
 .k-entry-grid .k-dialog-row > .k-dlabel { width: 70px; }
@@ -233,7 +233,7 @@
 .k-trans-row .k-sigtext { flex: 1; min-width: 0; }
 .k-trans-clear { all: unset; width: 18px; display: grid; place-items: center; border: 1px solid var(--border-control); border-left: 0; background: var(--surface-control); font-size: 10px; cursor: pointer; }
 .k-trans-clear:hover { background: #fdecec; color: #8f1d1d; }
-.k-trans-std { font-size: 9px; color: #555; margin-top: 2px; }
+.k-trans-std { display: block; font-size: 9px; color: #555; margin-top: 2px; }
 .k-line-all { border-top: 1px solid var(--border-control); margin-top: 2px; padding-top: 6px; }
 .k-lines { display: flex; flex-direction: column; }
 .k-choice.k-line input { margin: 2px 0 0; width: 11px; height: 11px; flex-shrink: 0; accent-color: var(--accent-ok); }
