@@ -178,7 +178,7 @@ export const TOURS: Tour[] = [
     steps: [
       {
         title: 'An instruction matched before',
-        body: 'Five days ago the pharmacist matched “1 CAP QHS PRN DIZZINESS” to the standard “at bedtime as needed” instruction and printed it.',
+        body: 'Three days ago the pharmacist matched “1 CAP QHS PRN DIZZINESS” to the standard “at bedtime as needed” instruction and printed it.',
         highlight: () => '[data-testid=sig-input]',
         doLabel: 'Press Enter',
         perform: () => [{ type: 'submitSig' }],
